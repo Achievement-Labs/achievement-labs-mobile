@@ -5,6 +5,7 @@ import java.io.*;
 import java.util.*;
 public final class Net {
  static final class HttpFailure extends Exception { final int status; HttpFailure(int code,String message){super(message);status=code;} }
+ static boolean publicData(URL target){String host=target.getHost();return host.equals("displaycatalog.mp.microsoft.com")||host.equals("raw.githubusercontent.com")||host.equals("api.github.com")||(host.equals("achievement-labs.github.io")&&target.getPath().equals("/achievement-labs-catalog/mobile/catalogue.json"))||(host.equals("dbox.tools")&&target.getPath().equals("/api/title_ids/"));}
  static String read(String url,String method,String authorization,String version,String body,Map<String,String> extra,int limit)throws Exception{return Core.text(raw(url,method,authorization,version,body,extra,limit));}
  // Public GitHub release assets: github.com redirects to a signed githubusercontent.com URL; every hop is checked.
  static final String RELEASE_ASSETS="https://github.com/Achievement-Labs/achievement-labs/releases/download/";
@@ -18,7 +19,7 @@ public final class Net {
   throw new Exception("Too many redirects.");}
  static byte[] raw(String url,String method,String authorization,String version,String body,Map<String,String> extra,int limit)throws Exception{
   URL target=new URL(url);String host=target.getHost();if(!target.getProtocol().equals("https")||target.getUserInfo()!=null)throw new Exception("Invalid secure endpoint.");
-  boolean xbox=host.endsWith(".xboxlive.com"),events=host.equals("v20.events.data.microsoft.com"),login=host.equals("login.live.com"),publicData=host.equals("displaycatalog.mp.microsoft.com")||host.equals("raw.githubusercontent.com")||host.equals("api.github.com")||(host.equals("dbox.tools")&&target.getPath().equals("/api/title_ids/"));
+  boolean xbox=host.endsWith(".xboxlive.com"),events=host.equals("v20.events.data.microsoft.com"),login=host.equals("login.live.com"),publicData=publicData(target);
   if(!xbox&&!events&&!login&&!publicData)throw new Exception("Endpoint is not allowed.");if(publicData&&authorization!=null)throw new Exception("Public requests cannot contain account credentials.");
   HttpURLConnection c=(HttpURLConnection)target.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(45000);c.setReadTimeout(45000);c.setRequestMethod(method);c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","AchievementLabs-Android/0.1");c.setRequestProperty("Accept-Language","en-US");if(authorization!=null)c.setRequestProperty("Authorization",authorization);if(version!=null)c.setRequestProperty("x-xbl-contract-version",version);c.setRequestProperty("Content-Type","application/json");if(extra!=null)for(Map.Entry<String,String> e:extra.entrySet())c.setRequestProperty(e.getKey(),e.getValue());
   try {if(body!=null){c.setDoOutput(true);byte[] data=Core.utf(body);c.setFixedLengthStreamingMode(data.length);try(OutputStream out=c.getOutputStream()){out.write(data);}}

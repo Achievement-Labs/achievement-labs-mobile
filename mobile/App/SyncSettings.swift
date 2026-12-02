@@ -54,7 +54,7 @@ struct SyncSettings: View {
                 Button("Sync event data now") { Task { await m.syncEvents() } }.disabled(m.eventsSyncing || m.running)
                 Button("Import event pack JSONâ€¦",systemImage:"square.and.arrow.down") { importingEvents = true }.disabled(m.eventsSyncing || m.running)
                 Text(m.eventSyncStatus).font(.caption).foregroundStyle(.secondary)
-                Text("The public feed checks the official repository hourly. Import a saved event pack to add new titles offline. New titles are marked Testing; existing mappings and edition fixes are retained.").font(.caption2).foregroundStyle(.secondary)
+                Text("The public catalog checks for new titles hourly. For offline import, load each EventPack JSON part separately. New titles are marked Testing; existing mappings and edition fixes are retained.").font(.caption2).foregroundStyle(.secondary)
             }.listRowBackground(LabsGlassSurface())
             }
         }.sheet(isPresented:$pcSync) { PCSyncView(startScanning:scanImmediately) }

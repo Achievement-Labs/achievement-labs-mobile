@@ -2,7 +2,7 @@ package org.achievementlabs.mobile;
 import android.app.*;import android.os.*;import android.content.*;import org.json.*;
 import java.util.*;import java.util.concurrent.*;import java.io.*;import java.time.*;import java.lang.ref.WeakReference;
 final class SessionEngine extends ContextWrapper {
- static final String EVENT_FEED="https://raw.githubusercontent.com/Achievement-Labs/achievement-labs/mobile-event-feed/catalogue.json";
+ static final String EVENT_FEED="https://achievement-labs.github.io/achievement-labs-catalog/mobile/catalogue.json";
  final Handler main=new Handler(Looper.getMainLooper());volatile WeakReference<MainActivity> screen=new WeakReference<>(null);
  Vault vault;Catalogue catalogue;JSONObject disk=new JSONObject(),account,prefs=new JSONObject(),pending;JSONObject savedQueues=new JSONObject();JSONArray previousQueue=new JSONArray();JSONArray games=new JSONArray(),queue=new JSONArray();
  final Map<String,JSONObject> foundTitles=new LinkedHashMap<>();
@@ -207,7 +207,7 @@ try{preview=BuildConfig.DEBUG&&previewMode;previewPage=startPage;vault=new Vault
    case "spoofStop":stopSpoof();return publicState(true);
    case "prefs":prefs=p;if(!foreground&&!prefs.optBoolean("backgroundSessions",true)){pause();stopSpoof();}save();return publicState(true);
    case "notifications":requestNotifications();return new JSONObject();
-   case "events":{JSONObject feed=new JSONObject(Net.read(EVENT_FEED,"GET",null,null,null,null,32*1024*1024));JSONObject before=catalogue.synced;try{int n=catalogue.merge(feed);save();notice="Event sync complete: "+n+" new titles. Existing mappings retained.";}catch(Exception e){catalogue.synced=before;throw e;}return publicState(true);}
+   case "events":{JSONObject feed=new JSONObject(Net.read(EVENT_FEED,"GET",null,null,null,null,64*1024*1024));JSONObject before=catalogue.synced;try{int n=catalogue.merge(feed);save();notice="Event sync complete: "+n+" new titles. Existing mappings retained.";}catch(Exception e){catalogue.synced=before;throw e;}return publicState(true);}
    case "scanCompletion":{for(int i=0;i<games.length();i++){JSONObject g=games.getJSONObject(i);JSONArray r=rows(g,auth().getString("xuid"));completion(g,r);notice="Scanned "+(i+1)+" / "+games.length();push();if(!foreground)break;}return publicState(true);}
    case "updates":return Updater.check(this);
    case "installUpdate":return Updater.download(this);
