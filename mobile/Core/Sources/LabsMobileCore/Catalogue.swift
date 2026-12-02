@@ -90,7 +90,7 @@ public final class Catalogue {
         }
         var saved = feed; saved.titles = merged
         let data = try JSONEncoder().encode(saved)
-        guard data.count <= 32*1024*1024 else { throw LabsError.message("Event cache limit exceeded.") }
+        guard data.count <= 64*1024*1024 else { throw LabsError.message("Event cache limit exceeded.") }
         try data.write(to:cache,options:.atomic)
         synced = merged
         for (title,value) in synced { index[title] = MappingStatus(count:value.recipes.recipes.count,classification:"Testing · synced",reason:nil) }
@@ -98,7 +98,7 @@ public final class Catalogue {
         return count
     }
     public func loadCache(_ cache: URL) throws {
-        let values = try cache.resourceValues(forKeys:[.fileSizeKey]); guard values.fileSize ?? 0 <= 32*1024*1024 else { throw LabsError.message("Event cache is too large.") }
+        let values = try cache.resourceValues(forKeys:[.fileSizeKey]); guard values.fileSize ?? 0 <= 64*1024*1024 else { throw LabsError.message("Event cache is too large.") }
         let data = try Data(contentsOf:cache); _ = try merge(JSONDecoder().decode(EventFeed.self,from:data),cache:cache)
     }
     private func definition(_ game: Game) -> PackTitle? { packs.first { $0.titleId == game.id && !$0.platforms.filter(game.platforms.contains).isEmpty } }

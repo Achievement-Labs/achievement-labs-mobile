@@ -15,6 +15,6 @@ This repository begins with an attributed snapshot of Android/iOS from that comm
 1. Configure the four existing `LABS_ANDROID_*` signing secrets for this repository, using the same permanent signing identity. GitHub does not expose secret values for automatic copying. Never generate a replacement key for existing installs.
 2. Run Android and iOS CI. iOS packaging remains unsigned for user signing.
 3. Publish a deliberately versioned migration release to the mobile repository and a corresponding bridge release in the old repository, so existing installed apps can discover the new update destination. This extraction does not publish releases or change version numbers.
-4. Keep the old `mobile-event-feed` publisher running in the desktop repository. Both old and new clients read it there. Desktop mobile-sign-in/QR transfer remains available.
+4. Keep the old `mobile-event-feed` publisher running in the desktop repository for installed clients. New clients read event additions from the catalog repository's Pages feed. Desktop mobile-sign-in/QR transfer remains available.
 
 The source snapshot is intentionally fixed and reproducible. Future event snapshot refreshes must copy upstream data without rewriting payloads, preserve SupportedTitleIDs last, update the provenance manifest, and rerun the mobile catalogue checks. Keep research outside runtime Data.json.

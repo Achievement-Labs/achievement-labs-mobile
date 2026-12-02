@@ -1,10 +1,12 @@
 package org.achievementlabs.mobile;
-import org.junit.Test;import static org.junit.Assert.*;import org.json.*;import java.nio.file.*;import java.util.*;import javax.crypto.*;import javax.crypto.spec.*;
+import org.junit.Test;import static org.junit.Assert.*;import org.json.*;import java.nio.file.*;import java.net.URL;import java.util.*;import javax.crypto.*;import javax.crypto.spec.*;
 public class CoreTests {
  @Test public void androidUpdaterIgnoresOtherPlatformsAndUntrustedDownloads()throws Exception{
   assertEquals("https://github.com/Achievement-Labs/achievement-labs-mobile",Updater.REPOSITORY);
   assertEquals("https://api.github.com/repos/Achievement-Labs/achievement-labs-mobile/releases?per_page=100",Updater.RELEASES_API);
-  assertEquals("https://raw.githubusercontent.com/Achievement-Labs/achievement-labs/mobile-event-feed/catalogue.json",SessionEngine.EVENT_FEED);
+  assertEquals("https://achievement-labs.github.io/achievement-labs-catalog/mobile/catalogue.json",SessionEngine.EVENT_FEED);
+  assertTrue(Net.publicData(new URL(SessionEngine.EVENT_FEED)));
+  assertFalse(Net.publicData(new URL("https://achievement-labs.github.io/other/catalogue.json")));
   String page="https://github.com/Achievement-Labs/achievement-labs-mobile/releases/tag/android-v0.3.0";
   String download="https://github.com/Achievement-Labs/achievement-labs-mobile/releases/download/android-v0.3.0/AchievementLabs-Android-0.3.0.apk";
   JSONObject asset=new JSONObject().put("name","AchievementLabs-Android-0.3.0.apk").put("browser_download_url",download).put("size",100).put("digest","sha256:"+"a".repeat(64));
