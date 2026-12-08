@@ -12,7 +12,7 @@ Microsoft sign-in and PC QR sync stay native. Sign-in tokens use Android Keystor
 
 ## Build and checks
 
-Use JDK 17, Gradle 8.11.1 and Android SDK 35. Run `python3 mobile/tools/prepare_catalogue.py` and `python3 mobile/tools/prepare_360.py`, copy `mobile/Catalogue` to `android/app/src/main/assets/catalogue` and the shared icon in `assets/achievement-labs-icon.png` to `android/app/src/main/res/drawable/app_icon.png`, then run `gradle -p android testDebugUnitTest assembleDebug lintDebug`. The 360 preparation statically reads the pinned, checksum-verified public fork Windows build; it never executes it and never reads a personal profile. Generated signing inputs stay ignored by Git.
+Use JDK 17, Gradle 8.11.1 and Android SDK 35. Run `python3 mobile/tools/prepare_catalogue.py` (packs, hubs and totals only; event data is downloaded from the signed catalog at runtime) and `python3 mobile/tools/prepare_360.py`, copy `mobile/Catalogue` to `android/app/src/main/assets/catalogue` and the shared icon in `assets/achievement-labs-icon.png` to `android/app/src/main/res/drawable/app_icon.png`, then run `gradle -p android testDebugUnitTest assembleDebug lintDebug`. The 360 preparation statically reads the pinned, checksum-verified public fork Windows build; it never executes it and never reads a personal profile. Generated signing inputs stay ignored by Git.
 
 CI runs Java/JavaScript checks and emulator screens, including synthetic profile import/unlock/signed-save through the actual WebView and native file bridge. Public APK packaging requires the existing permanent Android signing key. Console acceptance and Xbox synchronization of exported profiles still need device validation.
 

@@ -68,11 +68,10 @@ Android uses Java/WebView; iOS uses Swift/SwiftUI. The shared offline Xbox 360 e
 | --- | --- |
 | `android/` | Android app and build instructions |
 | `mobile/` | iOS app, shared profile editor, and resource preparation tools |
-| `catalog-source/` | Unchanged upstream event snapshot and edition guards |
 | `catalog/` | Title data |
 | `assets/` | Shared app icon |
 
-Run `python mobile/tools/prepare_catalogue.py` before either build. The existing pinned `prepare_360.py` download is still required for the approved shared signing resource. Follow the full [Android](android/README.md) or [iOS](mobile/README.md) instructions for remaining dependencies and signing requirements.
+Run `python mobile/tools/prepare_catalogue.py` before either build. It stages only achievement packs, hubs and totals: the apps ship no event data and download it from the signed catalog (`Achievement-Labs/achievement-labs-catalog`, `mobile/v2/`). The existing pinned `prepare_360.py` download is still required for the approved shared signing resource. Follow the full [Android](android/README.md) or [iOS](mobile/README.md) instructions for remaining dependencies and signing requirements.
 
 App update checks target this repository. Event data comes from the official public event feed. See [migration and pending contributions](docs/repository-split.md) for source provenance and release continuity.
 

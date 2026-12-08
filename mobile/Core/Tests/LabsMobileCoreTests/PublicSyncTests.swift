@@ -46,29 +46,85 @@ final class PublicSyncTests: XCTestCase {
         var invalid = releases[1]; invalid["html_url"] = "https://example.com/releases/tag/x"
         XCTAssertNil(try MobileRelease.latest(JSON.data([invalid])))
     }
-    func testFeedCannotOverwriteBundledAndRetainsCacheOnBadIdentity() throws {
-        guard let path = ProcessInfo.processInfo.environment["LABS_CATALOGUE"] else { throw XCTSkip("Generated catalogue required") }
-        let c = try Catalogue(folder:URL(fileURLWithPath:path))
+    // A synthetic catalog signed with an ephemeral key in the format of the catalog's tools/sign.py.
+    private struct SignedCatalog {
+        let key = P256.Signing.PrivateKey(); var files: [String: Data] = [:]
+        static let template = #"{"data":{"baseData":{"titleId":"7","serviceConfigId":"00000000-0000-0000-0000-000000000001","id":REPLACEID}}}"#
+        static func title(_ template: String = template) throws -> Data {
+            try JSON.data(["titleId":"7","revision":3,"template":template,"recipes":["recipes":["1":[[["target":"REPLACEID","value":"1"]]]]]])
+        }
+        mutating func publish(revision: Int, title: Data) throws {
+            let sha = SHA256.hash(data:title).map { String(format:"%02x",$0) }.joined(), path = "titles/7.\(sha.prefix(12)).json"
+            let titles: [String:Any] = ["7":["name":"Seven","classification":"Supported","count":1,"reason":NSNull(),"revision":3,"path":path,"sha256":sha,"size":title.count],
+                                        "8":["name":"Eight","classification":"Testing","count":0,"reason":"Blocked on mobile."]]
+            let index = try JSON.data(["schema":1,"revision":revision,"generatedUtc":"2026-12-08T00:00:00Z","titles":titles])
+            files = ["index.json":index,"index.json.sig":Data((try key.signature(for:index).rawRepresentation.base64EncodedString() + "\n").utf8),path:title]
+        }
+        func fetch(_ url: URL, _ limit: Int) throws -> Data {
+            guard CatalogFeed.allowed(url), let data = files[String(url.path.dropFirst(CatalogFeed.root.count))], data.count <= limit else { throw LabsError.message("offline") }
+            return data
+        }
+    }
+    private func packsFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true); defer { try? FileManager.default.removeItem(at:folder) }
-        let cache = folder.appendingPathComponent("events.json")
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        for name in ["achievement-packs.json","achievement-hubs.json"] { try Data(#"{"schemaVersion":1,"titles":[]}"#.utf8).write(to:folder.appendingPathComponent(name)) }
+        return folder
+    }
+    func testSignedCatalogDownloadsTitlesOnDemandAndRejectsTampering() async throws {
+        var catalog = SignedCatalog(); CatalogFeed.publicKey = catalog.key.publicKey.derRepresentation.base64EncodedString()
+        defer { CatalogFeed.publicKey = CatalogFeed.releaseKey }
+        let packs = try packsFolder(), storage = packs.appendingPathComponent("Catalog"); defer { try? FileManager.default.removeItem(at:packs) }
+        try catalog.publish(revision:2,title:SignedCatalog.title())
+        let c = try Catalogue(folder:packs,storage:storage); XCTAssertTrue(c.isEmpty)
+        XCTAssertThrowsError(try c.recipes("7")) { XCTAssertTrue($0.localizedDescription.contains("not been downloaded")) }
+        XCTAssertEqual(try c.install(catalog.files["index.json"]!,signature:catalog.files["index.json.sig"]!),1)
+        XCTAssertEqual(c.revision,2); XCTAssertEqual(c.index["7"]?.count,1); XCTAssertEqual(c.index["8"]?.reason,"Blocked on mobile.")
+        XCTAssertThrowsError(try c.recipes("7"))
+        let snapshot = catalog
+        try await c.prepare("7") { try snapshot.fetch($0,$1) }
+        XCTAssertFalse(try c.payloads(title:"7",achievement:"1",xuid:"0").isEmpty)
+        XCTAssertThrowsError(try c.payloads(title:"7",achievement:"2",xuid:"0"))
+        XCTAssertThrowsError(try c.recipes("8")) { XCTAssertEqual($0.localizedDescription,"Blocked on mobile.") }
+        XCTAssertThrowsError(try c.recipes("9")) { XCTAssertTrue($0.localizedDescription.contains("No mobile event data")) }
+        // Offline restart: the cached index is verified again and the downloaded title is served from disk.
+        let offline = try Catalogue(folder:packs,storage:storage); XCTAssertEqual(offline.revision,2)
+        try await offline.prepare("7") { _, _ in throw LabsError.message("offline") }
+        XCTAssertFalse(try offline.payloads(title:"7",achievement:"1",xuid:"0").isEmpty)
+        // A modified index, an older revision and a title file that differs from the index are all rejected.
+        var tampered = catalog.files["index.json"]!; tampered[tampered.count - 2] ^= 1
+        XCTAssertThrowsError(try c.install(tampered,signature:catalog.files["index.json.sig"]!))
+        try catalog.publish(revision:1,title:SignedCatalog.title())
+        XCTAssertThrowsError(try c.install(catalog.files["index.json"]!,signature:catalog.files["index.json.sig"]!)); XCTAssertEqual(c.revision,2)
+        try catalog.publish(revision:3,title:SignedCatalog.title(SignedCatalog.template.replacingOccurrences(of:#""id""#,with:#""achievement""#)))
+        XCTAssertEqual(try c.install(catalog.files["index.json"]!,signature:catalog.files["index.json.sig"]!),1)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath:storage.path).sorted(),["index.json","index.json.sig"])
+        var wrong = catalog; let path = wrong.files.keys.first { $0.hasPrefix("titles/") }!; wrong.files[path] = try SignedCatalog.title(SignedCatalog.template + " ")
+        let wrongSnapshot = wrong
+        do { try await c.prepare("7") { try wrongSnapshot.fetch($0,$1) }; XCTFail("A title that differs from the signed index must be rejected") }
+        catch { XCTAssertTrue(error.localizedDescription.contains("signed catalog")) }
+        try FileManager.default.removeItem(at:storage.appendingPathComponent("index.json.sig")); try tampered.write(to:storage.appendingPathComponent("index.json"))
+        try catalog.files["index.json.sig"]!.write(to:storage.appendingPathComponent("index.json.sig"))
+        XCTAssertTrue(try Catalogue(folder:packs,storage:storage).isEmpty)
+    }
+    func testImportedPacksNeverReplaceSignedTitlesAndRetainCacheOnBadIdentity() async throws {
+        var catalog = SignedCatalog(); CatalogFeed.publicKey = catalog.key.publicKey.derRepresentation.base64EncodedString()
+        defer { CatalogFeed.publicKey = CatalogFeed.releaseKey }
+        let packs = try packsFolder(); defer { try? FileManager.default.removeItem(at:packs) }
+        try catalog.publish(revision:2,title:SignedCatalog.title())
+        let c = try Catalogue(folder:packs,storage:packs.appendingPathComponent("Catalog"))
+        try c.install(catalog.files["index.json"]!,signature:catalog.files["index.json.sig"]!)
+        let cache = packs.appendingPathComponent("events.json")
         let requests = MobileRecipes(recipes:["1":[[Replacement(target:"REPLACEID",value:"1")]]])
         let remote = SyncedTitle(template:#"{"data":{"baseData":{"titleId":"999999999","serviceConfigId":"00000000-0000-0000-0000-000000000001","id":REPLACEID}}}"#,recipes:requests)
-        let feed = EventFeed(schemaVersion:1,upstreamRelease:"v1.0.8",archiveSHA256:String(repeating:"a",count:64),generatedAt:ISO8601DateFormatter().string(from:Date()),titles:["999999999":remote,"572802557":remote])
-        let old = c.index["572802557"]!.count
-        let importedPack = try JSONDecoder().decode(EventFeed.self,from:JSONEncoder().encode(feed))
-        XCTAssertEqual(try c.merge(importedPack,cache:cache),1); XCTAssertEqual(c.index["572802557"]?.count,old)
-        XCTAssertEqual(try c.merge(importedPack,cache:cache),0)
+        let feed = EventFeed(schemaVersion:1,upstreamRelease:"v1.0.8",archiveSHA256:String(repeating:"a",count:64),generatedAt:ISO8601DateFormatter().string(from:Date()),titles:["999999999":remote,"7":remote])
+        XCTAssertEqual(try c.merge(feed,cache:cache),1); XCTAssertEqual(c.index["7"]?.classification,"Supported")
+        XCTAssertEqual(c.index["999999999"]?.classification,"Testing · synced"); XCTAssertEqual(try c.merge(feed,cache:cache),0)
         XCTAssertFalse(try c.payloads(title:"999999999",achievement:"1",xuid:"0").isEmpty)
         let before = try Data(contentsOf:cache)
         let invalid = EventFeed(schemaVersion:1,upstreamRelease:"v1.0.8",archiveSHA256:String(repeating:"b",count:64),generatedAt:feed.generatedAt,titles:["888888888":remote])
         XCTAssertThrowsError(try c.merge(invalid,cache:cache)); XCTAssertEqual(try Data(contentsOf:cache),before)
-        let restored = try Catalogue(folder:URL(fileURLWithPath:path)); try restored.loadCache(cache)
-        XCTAssertNotNil(restored.index["999999999"])
-        let local = c.index.first { $0.key != "999999999" && $0.value.reason == nil }!.key
-        let id = try c.recipes(local).recipes.keys.first!
-        _ = try c.payloads(title:local,achievement:id,xuid:"0")
-        _ = try c.payloads(title:"999999999",achievement:"1",xuid:"0")
-        XCTAssertNoThrow(try c.payloads(title:local,achievement:id,xuid:"0"))
+        let restored = try Catalogue(folder:packs,storage:packs.appendingPathComponent("Catalog")); try restored.loadCache(cache)
+        XCTAssertNotNil(restored.index["999999999"]); XCTAssertEqual(restored.index["7"]?.classification,"Supported")
     }
 }

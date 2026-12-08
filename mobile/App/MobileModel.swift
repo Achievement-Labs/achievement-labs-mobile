@@ -46,7 +46,7 @@ final class NotificationPresentation: NSObject, UNUserNotificationCenterDelegate
     @Published var referenceGamertag = ""
     @Published var referenceInfo = ""
     @Published var eventsSyncing = false
-    @Published var eventSyncStatus = "Bundled catalogue loaded."
+    @Published var eventSyncStatus = "Event catalog not downloaded yet."
     @Published var updateChecking = false
     @Published var updateStatus = "No update check yet."
     @Published var availableUpdate: MobileRelease?
@@ -62,6 +62,7 @@ final class NotificationPresentation: NSObject, UNUserNotificationCenterDelegate
     private var lifecycleRunning = false
     private var lastLibraryRefresh = Date.distantPast
     private var lastEventsCheck = Date.distantPast
+    private var lastEventsAttempt = Date.distantPast
     private var lastUpdateCheck = Date.distantPast
     @Published var refreshingSignIn = false
     @Published var sessionStatus = ""
@@ -121,7 +122,8 @@ final class NotificationPresentation: NSObject, UNUserNotificationCenterDelegate
     init() {
         UNUserNotificationCenter.current().delegate = NotificationPresentation.shared
         directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("AchievementLabs", isDirectory: true)
-        catalogue = Bundle.main.resourceURL.map { try? Catalogue(folder: $0.appendingPathComponent("Catalogue")) } ?? nil
+        let catalogStorage = directory.appendingPathComponent("Catalog", isDirectory: true)
+        catalogue = Bundle.main.resourceURL.map { try? Catalogue(folder: $0.appendingPathComponent("Catalogue"), storage: catalogStorage) } ?? nil
         continuedObservation = continuedQueue.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send(); Task { @MainActor [weak self] in self?.updateSessionCard() } }
         audioObservation = extendedAudio.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send(); Task { @MainActor [weak self] in self?.updateSessionCard() } }
         #if DEBUG
@@ -141,10 +143,11 @@ final class NotificationPresentation: NSObject, UNUserNotificationCenterDelegate
             if !rememberSignIn { try SecureStore.remove() }
             if rememberSignIn, let data = try SecureStore.read() { account = try JSONDecoder().decode(Account.self, from: data); status = "Saved account loaded. Refresh the library to verify authorization."; loadQueue(); loadCompletion() }
         } catch { self.error = "Could not load protected account or queue storage." }
-        if catalogue == nil { error = "Bundled catalogue could not be read. Event actions remain unavailable." }
-        else if FileManager.default.fileExists(atPath:directory.appendingPathComponent("synced-events.json").path) {
-            do { try catalogue?.loadCache(directory.appendingPathComponent("synced-events.json")); eventSyncStatus = "Cached synced event data loaded." }
-            catch { eventSyncStatus = "Synced cache could not be validated. Bundled data retained." }
+        if catalogue == nil { error = "App resources could not be read. Event actions remain unavailable." }
+        else if let catalogue, !catalogue.isEmpty { eventSyncStatus = "Event catalog revision \(catalogue.revision) · \(catalogue.readyTitles) games with mobile event data." }
+        if catalogue != nil, FileManager.default.fileExists(atPath:directory.appendingPathComponent("synced-events.json").path) {
+            do { try catalogue?.loadCache(directory.appendingPathComponent("synced-events.json")); eventSyncStatus = "Imported event packs loaded alongside the signed catalog." }
+            catch { eventSyncStatus = "Imported event pack cache could not be validated and was ignored." }
         }
         selectedTab = account == nil ? 4 : ([0,1,2,3,4,5].contains(launchPage) ? (launchPage == 2 ? 1 : launchPage) : 4)
         #if DEBUG
@@ -314,6 +317,7 @@ final class NotificationPresentation: NSObject, UNUserNotificationCenterDelegate
         guard let account, !busy else { return }; busy = true; defer { busy = false }; let version = generation
         do {
             var loaded = try await readWithAccount { try await api.achievements(game,account:$0) }
+            if loaded.contains(where: \.eventBased) { await prepareEvents(game) }
             if loaded.contains(where: \.eventBased) { for i in loaded.indices { loaded[i].eventBased = true } }
             guard version == generation else { return }
             rows = loaded; selectedGame = game; rowResults = [:]
@@ -339,6 +343,7 @@ final class NotificationPresentation: NSObject, UNUserNotificationCenterDelegate
     }
     private func send(_ row: Achievement, game: Game, account: Account, allowBackground: Bool = false) async throws {
         guard foreground || (allowBackground && queueBackgroundAllowed) else { throw CancellationError() }
+        if row.eventBased { await prepareEvents(game) }
         if let reason = unavailable(row, game: game) { throw LabsError.message(reason) }
         if row.eventBased {
             guard let catalogue else { throw LabsError.message("Catalogue unavailable.") }
@@ -880,18 +885,29 @@ final class NotificationPresentation: NSObject, UNUserNotificationCenterDelegate
         }
         lifecycleRunning = true; defer { lifecycleRunning = false }
         if autoRefreshLibrary, account != nil, !busy, forceLibrary || Date().timeIntervalSince(lastLibraryRefresh) > 60 { await refreshGames() }
-        if autoSyncEvents, Date().timeIntervalSince(lastEventsCheck) > 3600 { await syncEvents() }
+        // With no catalog yet there is no event data at all, so retry every minute regardless of the auto-sync setting.
+        let catalogMissing = catalogue?.isEmpty == true
+        if (catalogMissing && Date().timeIntervalSince(lastEventsAttempt) > 60) || (!catalogMissing && autoSyncEvents && Date().timeIntervalSince(lastEventsCheck) > 3600) { await syncEvents() }
         if checkMobileUpdates, Date().timeIntervalSince(lastUpdateCheck) > 86400 { await checkForMobileUpdates() }
     }
     func syncEvents() async {
         guard !eventsSyncing, !running else { return }; eventsSyncing = true; defer { eventsSyncing = false }
-        eventSyncStatus = "Downloading the validated upstream event feed…"
+        eventSyncStatus = "Downloading the signed event catalog…"; lastEventsAttempt = Date()
         do {
-            let feed = try await PublicSync().events()
-            guard let catalogue else { throw LabsError.message("Bundled catalogue is unavailable.") }
-            let added = try catalogue.merge(feed,cache:directory.appendingPathComponent("synced-events.json"))
-            lastEventsCheck = Date(); eventSyncStatus = "\(feed.upstreamRelease) · \(added) new titles added · checked " + Date().formatted(date:.abbreviated,time:.shortened)
-        } catch { eventSyncStatus = error.localizedDescription + " Existing mappings retained." }
+            guard let catalogue else { throw LabsError.message("Event catalogue is unavailable.") }
+            let sync = PublicSync()
+            let data = try await sync.catalog(CatalogFeed.index,limit:CatalogFeed.indexLimit)
+            let signature = try await sync.catalog(CatalogFeed.signature,limit:CatalogFeed.signatureLimit)
+            let ready = try catalogue.install(data,signature:signature)
+            lastEventsCheck = Date(); eventSyncStatus = "Event catalog revision \(catalogue.revision) · \(ready) games with mobile event data · checked " + Date().formatted(date:.abbreviated,time:.shortened)
+        } catch { eventSyncStatus = error.localizedDescription + " Existing event data retained." }
+    }
+    /// Downloads (once) and verifies the signed event recipes for a game before its achievements are shown or sent.
+    func prepareEvents(_ game: Game) async {
+        guard !game.legacy, let catalogue else { return }
+        let sync = PublicSync()
+        do { try await catalogue.prepare(game.id) { url, limit in try await sync.catalog(url,limit:limit) } }
+        catch { eventSyncStatus = "Could not download event data for \(game.name): " + error.localizedDescription }
     }
     func importEventPack(_ data: Data) {
         guard !eventsSyncing, !running else { eventSyncStatus = "Pause Auto Unlock before importing event data."; return }

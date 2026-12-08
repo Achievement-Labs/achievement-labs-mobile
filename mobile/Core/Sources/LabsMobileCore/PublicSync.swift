@@ -51,9 +51,10 @@ public struct PublicSync {
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), data.count <= limit else { throw LabsError.message("Public update check failed (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)). Existing data was retained.") }
         return data
     }
-    public func events() async throws -> EventFeed {
-        let data = try await get("https://achievement-labs.github.io/achievement-labs-catalog/mobile/catalogue.json",limit:64*1024*1024)
-        return try JSONDecoder().decode(EventFeed.self,from:data)
+    /// Signed catalog files (see CatalogFeed); any other URL is refused.
+    public func catalog(_ url: URL, limit: Int) async throws -> Data {
+        guard CatalogFeed.allowed(url) else { throw LabsError.message("Endpoint is not allowed.") }
+        return try await get(url.absoluteString,limit:limit)
     }
     public func searchTitles(_ input: String) async throws -> [Game] {
         try await searchTitleResults(input).games
