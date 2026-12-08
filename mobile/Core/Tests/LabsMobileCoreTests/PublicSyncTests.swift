@@ -103,8 +103,9 @@ final class PublicSyncTests: XCTestCase {
         let wrongSnapshot = wrong
         do { try await c.prepare("7") { try wrongSnapshot.fetch($0,$1) }; XCTFail("A title that differs from the signed index must be rejected") }
         catch { XCTAssertTrue(error.localizedDescription.contains("signed catalog")) }
-        try FileManager.default.removeItem(at:storage.appendingPathComponent("index.json.sig")); try tampered.write(to:storage.appendingPathComponent("index.json"))
-        try catalog.files["index.json.sig"]!.write(to:storage.appendingPathComponent("index.json.sig"))
+        // Append a byte to the cached index (flipping one could recreate another validly signed revision).
+        let cached = storage.appendingPathComponent("index.json")
+        try (Data(contentsOf:cached) + Data(" ".utf8)).write(to:cached)
         XCTAssertTrue(try Catalogue(folder:packs,storage:storage).isEmpty)
     }
     func testImportedPacksNeverReplaceSignedTitlesAndRetainCacheOnBadIdentity() async throws {

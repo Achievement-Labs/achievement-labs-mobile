@@ -36,7 +36,8 @@ public class CatalogueTests {
   assertEquals(2,c.revision);
   publish(3,titleFile(TEMPLATE));c.sync();String path=c.index.getJSONObject("7").getString("path");byte[] wrong=titleFile(TEMPLATE.replace("\"7\"","\"7\" "));served.put(CatalogFeed.BASE+path,wrong);
   try{c.payloads("7","1","0");fail("A title file that differs from the signed index must be rejected");}catch(Exception expected){assertTrue(expected.getMessage().contains("signed catalog"));}
-  Files.write(new File(folder,"index.json").toPath(),index);Catalogue tampered=catalogue();try{tampered.load();fail("A modified cached index must not load");}catch(Exception expected){}
+  // Append a byte to the cached index (flipping one could recreate another validly signed revision).
+  Path cached=new File(folder,"index.json").toPath();Files.write(cached,(new String(Files.readAllBytes(cached),"UTF-8")+" ").getBytes("UTF-8"));Catalogue tampered=catalogue();try{tampered.load();fail("A modified cached index must not load");}catch(Exception expected){}
   assertTrue(tampered.empty());
  }
  @Test public void syncRemovesTitleFilesNoLongerListed()throws Exception{
