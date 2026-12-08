@@ -16,41 +16,91 @@ public struct Pack: Codable {
 }
 public struct PackAchievement: Codable { public let id: String; public let name: String }
 
+/// Event data comes only from the signed catalog (CatalogFeed). The verified index and downloaded title files are kept
+/// in `storage`; a title's recipes are downloaded by `prepare` when it is first opened. Imported offline packs fill
+/// titles the signed catalog does not provide. The bundled `folder` holds only achievement packs, hubs and totals.
 public final class Catalogue {
-    public private(set) var index: [String: MappingStatus]
-    private let bundledIDs: Set<String>
+    public private(set) var index: [String: MappingStatus] = [:]
+    public private(set) var revision = 0
+    private var entries: [String: CatalogEntry] = [:]
+    private var signed: [String: SyncedTitle] = [:]
     private var synced: [String:SyncedTitle] = [:]
-    private let folder: URL
+    private let storage: URL?
     private let packs: [PackTitle]
     private let hubIDs: Set<String>
     private let totals: [TotalEntry]
-    private var cachedTitle: String?
-    private var cachedRecipes: MobileRecipes?
-    private var cachedTemplate: String?
-    public init(folder: URL) throws {
-        self.folder = folder
-        index = try JSONDecoder().decode([String: MappingStatus].self, from: Data(contentsOf: folder.appendingPathComponent("MobileIndex.json")))
-        bundledIDs = Set(index.keys)
+    public init(folder: URL, storage: URL? = nil) throws {
+        self.storage = storage
         hubIDs = Set(try JSONDecoder().decode(PackDocument.self, from: Data(contentsOf: folder.appendingPathComponent("achievement-hubs.json"))).titles.map(\.titleId))
         totals = (try? JSONDecoder().decode(TotalDocument.self, from: Data(contentsOf: folder.appendingPathComponent("achievement-totals.json"))).entries) ?? []
         packs = try ["achievement-packs.json", "achievement-hubs.json"].flatMap {
             try JSONDecoder().decode(PackDocument.self, from: Data(contentsOf: folder.appendingPathComponent($0))).titles
         }
+        try? loadIndex()
     }
-    public func recipes(_ title: String) throws -> MobileRecipes {
-        guard JSON.numeric(title), let status = index[title], status.reason == nil else { throw LabsError.message(index[title]?.reason ?? "No mobile event data is available for this title.") }
-        if let remote = synced[title] { return remote.recipes }
-        if cachedTitle == title, let cachedRecipes { return cachedRecipes }
-        let value = try JSONDecoder().decode(MobileRecipes.self, from: Data(contentsOf: folder.appendingPathComponent("Events/\(title).mapping.json")))
-        cachedTitle = title; cachedRecipes = value; cachedTemplate = nil
-        return value
+    public var isEmpty: Bool { entries.isEmpty }
+    public var readyTitles: Int { entries.values.filter { $0.reason == nil }.count }
+    /// The cached index is verified again on every start, so a modified file is never trusted.
+    public func loadIndex() throws {
+        guard let storage else { return }
+        let file = storage.appendingPathComponent("index.json"), sig = storage.appendingPathComponent("index.json.sig")
+        guard FileManager.default.fileExists(atPath:file.path), FileManager.default.fileExists(atPath:sig.path) else { return }
+        apply(try CatalogFeed.index(Data(contentsOf:file),signature:Data(contentsOf:sig),minimumRevision:0))
     }
+    /// Installs a newer signed index and removes title files it no longer lists; returns titles with mobile recipes.
+    @discardableResult public func install(_ data: Data, signature: Data) throws -> Int {
+        let verified = try CatalogFeed.index(data,signature:signature,minimumRevision:revision)
+        if let storage {
+            try FileManager.default.createDirectory(at:storage,withIntermediateDirectories:true)
+            try signature.write(to:storage.appendingPathComponent("index.json.sig"),options:.atomic)
+            try data.write(to:storage.appendingPathComponent("index.json"),options:.atomic)
+            let keep = Set(["index.json","index.json.sig"] + verified.titles.values.compactMap { $0.reason == nil ? $0.path.map { String($0.dropFirst("titles/".count)) } : nil })
+            for name in (try? FileManager.default.contentsOfDirectory(atPath:storage.path)) ?? [] where !keep.contains(name) { try? FileManager.default.removeItem(at:storage.appendingPathComponent(name)) }
+        }
+        apply(verified)
+        return readyTitles
+    }
+    private func apply(_ verified: CatalogIndex) {
+        entries = verified.titles; revision = verified.revision; signed = [:]
+        refreshIndex()
+    }
+    private func refreshIndex() {
+        var next: [String: MappingStatus] = [:]
+        for (title, entry) in entries { next[title] = MappingStatus(count:entry.count,classification:entry.classification,reason:entry.reason) }
+        for (title, value) in synced where entries[title] == nil { next[title] = MappingStatus(count:value.recipes.recipes.count,classification:"Testing · synced",reason:nil) }
+        index = next
+    }
+    /// Makes a title's signed recipes available to `recipes` and `payloads`: from the verified cache, else downloaded.
+    public func prepare(_ title: String, fetch: (URL, Int) async throws -> Data) async throws {
+        guard signed[title] == nil, let entry = entries[title], entry.reason == nil, let path = entry.path else { return }
+        let file = storage?.appendingPathComponent(String(path.dropFirst("titles/".count)))
+        if let file, let data = try? Data(contentsOf:file) {
+            if let value = try? CatalogFeed.title(title,entry:entry,data:data) { signed[title] = value; return }
+            try? FileManager.default.removeItem(at:file)
+        }
+        let data = try await fetch(URL(string:CatalogFeed.base + path)!,CatalogFeed.titleLimit)
+        let value = try CatalogFeed.title(title,entry:entry,data:data)
+        if let storage, let file {
+            try? FileManager.default.createDirectory(at:storage,withIntermediateDirectories:true)
+            try? data.write(to:file,options:.atomic)
+        }
+        signed[title] = value
+    }
+    private func value(_ title: String) throws -> SyncedTitle {
+        guard JSON.numeric(title) else { throw LabsError.message("Invalid title.") }
+        if let entry = entries[title] {
+            if let reason = entry.reason { throw LabsError.message(reason) }
+            if let value = signed[title] { return value }
+            throw LabsError.message("This game's event data has not been downloaded yet. Open it again while online.")
+        }
+        if let value = synced[title] { return value }
+        throw LabsError.message(entries.isEmpty ? "Event data has not been downloaded yet. Connect to the internet, then sync events in Settings." : "No mobile event data is available for this title.")
+    }
+    public func recipes(_ title: String) throws -> MobileRecipes { try value(title).recipes }
     public func payloads(title: String, achievement: String, xuid: String) throws -> [String] {
-        let mapping = try recipes(title)
-        let template = try synced[title]?.template ?? cachedTemplate ?? String(contentsOf: folder.appendingPathComponent("Events/\(title).json"), encoding: .utf8)
-        if synced[title] == nil { cachedTemplate = template }
-        guard let requests = mapping.recipes[achievement] else { throw LabsError.message("No verified mobile mapping for this achievement.") }
-        return try Self.build(template: template, requests: requests, title: title, xuid: xuid)
+        let value = try value(title)
+        guard let requests = value.recipes.recipes[achievement] else { throw LabsError.message("No verified mobile mapping for this achievement.") }
+        return try Self.build(template: value.template, requests: requests, title: title, xuid: xuid)
     }
     public static func build(template: String, requests: [[Replacement]], title: String, xuid: String, date: Date = Date()) throws -> [String] {
         guard JSON.numeric(title), JSON.numeric(xuid), !requests.isEmpty, requests.count <= 1000 else { throw LabsError.message("Invalid mapping identity or request count.") }
@@ -77,9 +127,9 @@ public final class Catalogue {
     }
     public func merge(_ feed: EventFeed, cache: URL) throws -> Int {
         guard feed.schemaVersion == 1, feed.archiveSHA256.range(of:#"^[a-f0-9]{64}$"#,options:.regularExpression) != nil,
-              let date = ServiceDates.parse(feed.generatedAt), date < Date().addingTimeInterval(86400), feed.titles.count <= 5000 else { throw LabsError.message("Unsupported event feed. Bundled data retained.") }
+              let date = ServiceDates.parse(feed.generatedAt), date < Date().addingTimeInterval(86400), feed.titles.count <= 5000 else { throw LabsError.message("Unsupported event feed. Existing data retained.") }
         var merged = synced; var count = 0; var recipeCount = 0
-        for (title,value) in feed.titles where !bundledIDs.contains(title) && merged[title] == nil {
+        for (title,value) in feed.titles where (entries[title] == nil || entries[title]?.reason != nil) && merged[title] == nil {
             guard JSON.numeric(title), title.count <= 10, value.template.utf8.count <= 1024*1024, value.recipes.recipes.count <= 10000 else { throw LabsError.message("Event feed limit exceeded.") }
             for (id,requests) in value.recipes.recipes {
                 recipeCount += 1
@@ -93,8 +143,7 @@ public final class Catalogue {
         guard data.count <= 64*1024*1024 else { throw LabsError.message("Event cache limit exceeded.") }
         try data.write(to:cache,options:.atomic)
         synced = merged
-        for (title,value) in synced { index[title] = MappingStatus(count:value.recipes.recipes.count,classification:"Testing · synced",reason:nil) }
-        cachedTitle = nil; cachedRecipes = nil; cachedTemplate = nil
+        refreshIndex()
         return count
     }
     public func loadCache(_ cache: URL) throws {

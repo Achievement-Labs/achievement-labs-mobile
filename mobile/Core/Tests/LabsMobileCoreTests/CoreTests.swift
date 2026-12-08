@@ -51,38 +51,47 @@ final class CoreTests: XCTestCase {
         let modern = try Achievement(["id":"7","name":"Test","progression":["requirements":[["id":"00000000-0000-0000-0000-000000000001"]]]])
         XCTAssertTrue(modern.eventBased)
     }
-    func testGeneratedCatalogue() throws {
-        guard let path = ProcessInfo.processInfo.environment["LABS_CATALOGUE"] else { throw XCTSkip("Run prepare_catalogue.py and set LABS_CATALOGUE for catalogue integration checks.") }
-        let c = try Catalogue(folder:URL(fileURLWithPath:path))
-        let report = try JSON.object(Data(contentsOf:URL(fileURLWithPath:path).appendingPathComponent("catalogue-report.json")))
-        XCTAssertEqual(c.index.count,(report["sourceTitleBlocks"] as? Int) ?? -1)
-        XCTAssertGreaterThan(c.index.count,400)
-        for title in ["345903534","796798669","125965001"] { XCTAssertNotNil(c.index[title]?.reason); XCTAssertThrowsError(try c.recipes(title)) }
-        // These titles are explicitly enabled in the extracted upstream snapshot.
-        for (title, expected) in [("1766089184", 49), ("515050978", 200)] {
+    /// CI downloads the published signed index and a sample of title files (LABS_CATALOG_V2) and the bundled packs,
+    /// hubs and totals (LABS_CATALOGUE). Every check runs against the real release key.
+    func testPublishedCatalog() async throws {
+        guard let packs = ProcessInfo.processInfo.environment["LABS_CATALOGUE"], let published = ProcessInfo.processInfo.environment["LABS_CATALOG_V2"] else { throw XCTSkip("Set LABS_CATALOGUE and LABS_CATALOG_V2 for published catalog checks.") }
+        let v2 = URL(fileURLWithPath:published)
+        let storage = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString); defer { try? FileManager.default.removeItem(at:storage) }
+        let c = try Catalogue(folder:URL(fileURLWithPath:packs),storage:storage)
+        XCTAssertTrue(c.isEmpty); XCTAssertThrowsError(try c.recipes("2154930"))
+        XCTAssertGreaterThan(try c.install(Data(contentsOf:v2.appendingPathComponent("index.json")),signature:Data(contentsOf:v2.appendingPathComponent("index.json.sig"))),500)
+        let fetch: (URL, Int) async throws -> Data = { url, limit in
+            XCTAssertTrue(CatalogFeed.allowed(url))
+            let data = try Data(contentsOf:v2.appendingPathComponent(String(url.path.dropFirst(CatalogFeed.root.count)))); XCTAssertLessThanOrEqual(data.count,limit); return data
+        }
+        for title in ["345903534","796798669","125965001"] { XCTAssertNotNil(c.index[title]?.reason); try await c.prepare(title,fetch:fetch); XCTAssertThrowsError(try c.recipes(title)) }
+        for (title, expected) in [("1766089184", 49), ("515050978", 200), ("2154930", 50)] {
             XCTAssertNil(c.index[title]?.reason)
+            try await c.prepare(title,fetch:fetch)
             XCTAssertEqual(try c.recipes(title).recipes.count, expected)
         }
+        // CoD MWR: the catalog's legacy IDs reach mobile keyed by the reviewed Xbox IDs.
         let mwr = try c.recipes("2154930").recipes
-        XCTAssertEqual(mwr.count,50)
-        XCTAssertNil(mwr["43"])
-        XCTAssertNotNil(mwr["1"])
+        XCTAssertNil(mwr["43"]); XCTAssertNotNil(mwr["1"])
         let first = try c.payloads(title:"2154930",achievement:"1",xuid:"0")
         let event = try JSON.object(Data(first[0].utf8))
         let base = (event["data"] as! [String:Any])["baseData"] as! [String:Any]
         XCTAssertEqual((base["properties"] as! [String:Any])["ID"] as? String,"1")
-        XCTAssertNotNil(c.index["1100121502"])
         var count = 0
-        for (title,status) in c.index where status.reason == nil {
-            let recipes = try c.recipes(title)
-            for id in recipes.recipes.keys {
+        for title in ["1766089184","515050978","2154930"] {
+            for id in try c.recipes(title).recipes.keys {
                 let bodies = try c.payloads(title:title,achievement:id,xuid:"0")
                 XCTAssertFalse(bodies.isEmpty)
                 for body in bodies { XCTAssertFalse(body.contains("\n")); XCTAssertFalse(body.contains("\r")) }
                 count += 1
             }
         }
-        XCTAssertGreaterThan(count,16000)
+        XCTAssertEqual(count,299)
+        // A restart verifies the cached index again and serves the downloaded titles offline.
+        let restarted = try Catalogue(folder:URL(fileURLWithPath:packs),storage:storage)
+        XCTAssertEqual(restarted.revision,c.revision)
+        try await restarted.prepare("2154930") { _, _ in throw LabsError.message("offline") }
+        XCTAssertEqual(try restarted.recipes("2154930").recipes.count,50)
     }
 }
 

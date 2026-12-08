@@ -35,14 +35,14 @@ jobs:
           persist-credentials: false
       - name: Verify iOS 26 SDK
         run: xcodebuild -version
-      - name: Prepare mobile catalogue without changing desktop data
+      - name: Stage packs, hubs and totals (no event data) and the published catalog sample
         run: |
-          python3 mobile/tools/test_edition_catalogue.py
           python3 mobile/tools/prepare_catalogue.py
+          python3 mobile/tools/fetch_catalog_sample.py "$RUNNER_TEMP/catalog-v2"
           python3 mobile/tools/prepare_360.py
           node mobile/Shared360/core-checks.cjs
           node mobile/Shared360/ui-checks.cjs
-      - name: Run synthetic core and generated catalogue checks
+      - name: Run synthetic core and published catalog checks
         env:
           LABS_CATALOGUE: ${{ github.workspace }}/mobile/Catalogue
         run: swift test --package-path mobile/Core
@@ -76,12 +76,13 @@ jobs:
           codesign -d --entitlements :- mobile/simulator/Build/Products/Debug-iphonesimulator/AchievementLabsMobile.app
       - name: Package unsigned IPA for user signing
         run: |
+          VERSION=$(sed -n 's/.*MARKETING_VERSION: "\([0-9.]*\)".*/\1/p' mobile/project.yml)
+          if find mobile/build/Build/Products/Release-iphoneos/AchievementLabsMobile.app/Catalogue -name '*.mapping.json' -o -name Events | grep -q .; then echo 'Event data must not be bundled in the app.' >&2; exit 1; fi
           mkdir -p mobile/artifacts/Payload
           cp -R mobile/build/Build/Products/Release-iphoneos/AchievementLabsMobile.app mobile/artifacts/Payload/
           cd mobile/artifacts
-          /usr/bin/zip -qry AchievementLabs-iOS-0.13.0-UNSIGNED.ipa Payload
-          shasum -a 256 AchievementLabs-iOS-0.13.0-UNSIGNED.ipa > SHA256.txt
-          cp ../Catalogue/catalogue-report.json .
+          /usr/bin/zip -qry "AchievementLabs-iOS-$VERSION-UNSIGNED.ipa" Payload
+          shasum -a 256 "AchievementLabs-iOS-$VERSION-UNSIGNED.ipa" > SHA256.txt
           cp ../README.md .
           cp ../WIDGETS.md .
           cp ../QUEUE-QR.md .

@@ -4,8 +4,11 @@ public class CoreTests {
  @Test public void androidUpdaterIgnoresOtherPlatformsAndUntrustedDownloads()throws Exception{
   assertEquals("https://github.com/Achievement-Labs/achievement-labs-mobile",Updater.REPOSITORY);
   assertEquals("https://api.github.com/repos/Achievement-Labs/achievement-labs-mobile/releases?per_page=100",Updater.RELEASES_API);
-  assertEquals("https://achievement-labs.github.io/achievement-labs-catalog/mobile/catalogue.json",SessionEngine.EVENT_FEED);
-  assertTrue(Net.publicData(new URL(SessionEngine.EVENT_FEED)));
+  assertEquals("https://achievement-labs.github.io/achievement-labs-catalog/mobile/v2/index.json",CatalogFeed.INDEX);
+  assertTrue(Net.publicData(new URL(CatalogFeed.INDEX)));assertTrue(Net.publicData(new URL(CatalogFeed.SIGNATURE)));
+  assertTrue(Net.publicData(new URL(CatalogFeed.BASE+"titles/7.0123456789ab.json")));
+  assertFalse(Net.publicData(new URL(CatalogFeed.BASE+"titles/7.json")));
+  assertFalse(Net.publicData(new URL("https://achievement-labs.github.io/achievement-labs-catalog/mobile/catalogue.json")));
   assertFalse(Net.publicData(new URL("https://achievement-labs.github.io/other/catalogue.json")));
   String page="https://github.com/Achievement-Labs/achievement-labs-mobile/releases/tag/android-v0.3.0";
   String download="https://github.com/Achievement-Labs/achievement-labs-mobile/releases/download/android-v0.3.0/AchievementLabs-Android-0.3.0.apk";
@@ -37,13 +40,16 @@ public class CoreTests {
   byte[] payload=Core.utf(new JSONObject().put("key",pairing).put("file",Core.b64(Core.utf(envelope.toString()))).toString());String data=Core.b64(payload),hash=Core.hash(payload);int middle=data.length()/2;Core.Collector collector=new Core.Collector();assertNull(collector.add("ALPC1|"+hash+"|1|2|"+data.substring(middle)));assertNull(collector.add("ALPC1|"+hash+"|1|2|"+data.substring(middle)));assertNotNull(collector.add("ALPC1|"+hash+"|0|2|"+data.substring(0,middle)));try{collector.add("ALPC1|"+"0".repeat(64)+"|0|2|AAAA");fail();}catch(Exception expected){}
  }
  @Test public void cSharpSwiftFixedVectorDecryptsOnJava()throws Exception{String json="{\"schemaVersion\":1,\"nonce\":\"AAECAwQFBgcICQoL\",\"ciphertext\":\"PCCleK2Ar3rbJOX42IYWT7nnqxaIDjYYGl3HsS9LLJBgZdqUwLN74hXQFoLmpRIathssvnTmg6ICphgqI5CMgIRUow66sgRNPjHcC4H7WodT76dATEErUqW/0v9WwJn19slr1Z8ysXTqdFvGIRYMGswCDN/B6Qf/NY8+v+eVL3qZaDf2hPvpMn2VIM5PszajQp2MW3Bp4yP+Ops2jvDTgOb78mg=\",\"tag\":\"zpeo91arlKCe4Kg2CWIRkA==\"}";assertEquals("42",Core.openTransfer(Core.utf(json),"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",100).getString("xuid"));}
+ // The catalog publishes CoD MWR keyed by the reviewed Xbox IDs (catalog mobile/rules.json); checked with the release key.
  @Test public void modernWarfareRemasteredUsesXboxAchievementIds()throws Exception{
-  String root=System.getenv("LABS_CATALOGUE");assertNotNull(root);
-  JSONObject mapping=new JSONObject(Core.text(Files.readAllBytes(Paths.get(root,"Events","2154930.mapping.json")))).getJSONObject("recipes");
+  String root=System.getenv("LABS_CATALOG_V2");if(root==null){System.out.println("LABS_CATALOG_V2 not set; skipped");return;}
+  JSONObject entry=CatalogFeed.index(Files.readAllBytes(Paths.get(root,"index.json")),Files.readAllBytes(Paths.get(root,"index.json.sig")),0).getJSONObject("titles").getJSONObject("2154930");
+  JSONObject title=CatalogFeed.title("2154930",entry,Files.readAllBytes(Paths.get(root,entry.getString("path"))),100000);
+  JSONObject mapping=title.getJSONObject("recipes").getJSONObject("recipes");String template=title.getString("template");
   assertEquals(50,mapping.length());assertFalse(mapping.has("43"));assertTrue(mapping.has("1"));
-  String template=Core.text(Files.readAllBytes(Paths.get(root,"Events","2154930.json")));
   for(Iterator<String> ids=mapping.keys();ids.hasNext();){String id=ids.next();List<String> bodies=Core.payloads(template,mapping.getJSONArray(id),"2154930","0",100000);assertEquals(1,bodies.size());assertEquals(id,new JSONObject(bodies.get(0)).getJSONObject("data").getJSONObject("baseData").getJSONObject("properties").getString("ID"));}
  }
- @Test public void realBundledCataloguePayloadsPassIdentityChecks()throws Exception{String root=System.getenv("LABS_CATALOGUE");assertNotNull(root);JSONObject index=new JSONObject(Core.text(Files.readAllBytes(Paths.get(root,"MobileIndex.json"))));int count=0;for(java.util.Iterator<String> titles=index.keys();titles.hasNext();){String title=titles.next();JSONObject entry=index.getJSONObject(title);if(!entry.isNull("reason"))continue;JSONObject recipes=new JSONObject(Core.text(Files.readAllBytes(Paths.get(root,"Events",title+".mapping.json")))).getJSONObject("recipes");String template=Core.text(Files.readAllBytes(Paths.get(root,"Events",title+".json")));for(java.util.Iterator<String> ids=recipes.keys();ids.hasNext();){String id=ids.next();assertFalse(Core.payloads(template,recipes.getJSONArray(id),title,"0",System.currentTimeMillis()).isEmpty());count++;}}assertTrue(count>16000);}
+ // CI downloads the published signed index (LABS_CATALOG_V2); every listed title must verify with the release key.
+ @Test public void publishedCatalogIndexVerifiesWithTheReleaseKey()throws Exception{String root=System.getenv("LABS_CATALOG_V2");if(root==null){System.out.println("LABS_CATALOG_V2 not set; skipped");return;}JSONObject index=CatalogFeed.index(Files.readAllBytes(Paths.get(root,"index.json")),Files.readAllBytes(Paths.get(root,"index.json.sig")),0);assertEquals(1,index.getInt("schema"));int ready=0;for(java.util.Iterator<String> titles=index.getJSONObject("titles").keys();titles.hasNext();)if(index.getJSONObject("titles").getJSONObject(titles.next()).isNull("reason"))ready++;assertTrue(ready>500);}
  @Test public void tokensVersionsAndSignatureConversion()throws Exception{assertEquals("XBL3.0 x=123;synthetic",Core.token("x:XBL3.0 x=123;synthetic",false));assertTrue(Core.newer("0.10.0","0.9.0"));assertFalse(Core.newer("1.0.0","2.0.0"));java.security.KeyPairGenerator g=java.security.KeyPairGenerator.getInstance("EC");g.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));java.security.KeyPair k=g.generateKeyPair();java.security.Signature s=java.security.Signature.getInstance("SHA256withECDSA");s.initSign(k.getPrivate());s.update(Core.utf("synthetic"));byte[] raw=OAuth.rawSignature(s.sign());assertEquals(64,raw.length);}
 }

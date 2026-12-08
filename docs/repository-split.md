@@ -2,7 +2,7 @@
 
 Source: https://github.com/Achievement-Labs/achievement-labs/tree/b053785ec6e931d02650038c19aa91dae3bcf604
 
-This repository begins with an attributed snapshot of Android/iOS from that commit. Original commit history remains at the linked source. No pending feature PR was silently merged. Event payloads are byte-identical copies; hashes and source revision are recorded in `catalog-source/provenance.json`, outside Data.json.
+This repository begins with an attributed snapshot of Android/iOS from that commit. Original commit history remains at the linked source. No pending feature PR was silently merged. Event payloads were byte-identical copies recorded in `catalog-source/provenance.json`. That snapshot was removed in 0.8.0 / 0.14.0, when the apps moved to the signed catalog; it remains in git history.
 
 ## Pending contributions
 
