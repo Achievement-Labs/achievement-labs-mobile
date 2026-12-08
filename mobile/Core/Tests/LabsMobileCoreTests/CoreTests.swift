@@ -82,8 +82,7 @@ final class CoreTests: XCTestCase {
             for id in try c.recipes(title).recipes.keys {
                 let bodies = try c.payloads(title:title,achievement:id,xuid:"0")
                 XCTAssertFalse(bodies.isEmpty)
-                for body in bodies { XCTAssertFalse(body.contains("
-")); XCTAssertFalse(body.contains("")) }
+                for body in bodies { XCTAssertFalse(body.contains("\n")); XCTAssertFalse(body.contains("\r")) }
                 count += 1
             }
         }
