@@ -64,7 +64,10 @@ final class CoreTests: XCTestCase {
             XCTAssertTrue(CatalogFeed.allowed(url))
             let data = try Data(contentsOf:v2.appendingPathComponent(String(url.path.dropFirst(CatalogFeed.root.count)))); XCTAssertLessThanOrEqual(data.count,limit); return data
         }
-        for title in ["345903534","796798669","125965001"] { XCTAssertNotNil(c.index[title]?.reason); try await c.prepare(title,fetch:fetch); XCTAssertThrowsError(try c.recipes(title)) }
+        for title in ["796798669","125965001"] { XCTAssertNotNil(c.index[title]?.reason); try await c.prepare(title,fetch:fetch); XCTAssertThrowsError(try c.recipes(title)) }
+        // Minecraft: Xbox One Edition (mobile #11) uses the same catalog recipes as desktop once the catalog lifts its old mobile block.
+        if c.index["345903534"]?.reason == nil { try await c.prepare("345903534",fetch:fetch); XCTAssertEqual(try c.recipes("345903534").recipes.count,87) }
+        else { XCTAssertThrowsError(try c.recipes("345903534")) }
         for (title, expected) in [("1766089184", 49), ("515050978", 200), ("2154930", 50)] {
             XCTAssertNil(c.index[title]?.reason)
             try await c.prepare(title,fetch:fetch)

@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 BASE = 'https://achievement-labs.github.io/achievement-labs-catalog/mobile/v2/'
-REFERENCE = ('1766089184', '515050978', '2154930')
+REFERENCE = ('1766089184', '515050978', '2154930', '345903534')
 
 
 def get(path, limit):
@@ -38,8 +38,9 @@ def main(out):
     titles = json.loads(index)['titles']
     (out / 'titles').mkdir(parents=True, exist_ok=True)
     for tid in REFERENCE:
-        path = titles[tid]['path']
-        (out / path).write_bytes(get(path, 4 * 1024 * 1024))
+        path = titles[tid].get('path')
+        if path:  # a title with a reason (for example a blocked edition) has no file
+            (out / path).write_bytes(get(path, 4 * 1024 * 1024))
     (out / 'index.json.sig').write_bytes(signature)
     (out / 'index.json').write_bytes(index)
     env = os.environ.get('GITHUB_ENV')
