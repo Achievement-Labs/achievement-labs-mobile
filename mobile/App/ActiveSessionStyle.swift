@@ -9,9 +9,9 @@ struct ActiveSessionStyle: ViewModifier {
         content.padding(inset)
             .background {
                 RoundedRectangle(cornerRadius:radius)
-                    .fill(active ? Color.green.opacity(0.055) : Color.clear)
-                    .overlay { RoundedRectangle(cornerRadius:radius).strokeBorder(active ? Color.green.opacity(0.72) : Color.clear,lineWidth:1) }
-                    .shadow(color:active ? Color.green.opacity(0.24) : .clear,radius:5)
+                    .fill(active ? Color(hex:"86D7AC").opacity(0.055) : Color.clear)
+                    .overlay { RoundedRectangle(cornerRadius:radius).strokeBorder(active ? Color(hex:"86D7AC").opacity(0.72) : Color.clear,lineWidth:1) }
+                    .shadow(color:active ? Color(hex:"86D7AC").opacity(0.24) : .clear,radius:5)
             }
     }
 }
