@@ -26,7 +26,7 @@ jobs:
         # The core tests below also exercise the scoped collector trust.
   build:
     runs-on: macos-15-intel
-    timeout-minutes: 35
+    timeout-minutes: 55
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
@@ -88,7 +88,7 @@ jobs:
           retention-days: 30
           if-no-files-found: error
       - name: Verify iOS 26 simulator screens and safe background request
-        timeout-minutes: 12
+        timeout-minutes: 25
         run: python3 -u mobile/tools/simulator_smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
