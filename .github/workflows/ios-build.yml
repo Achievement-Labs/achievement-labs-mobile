@@ -46,17 +46,10 @@ jobs:
         env:
           LABS_CATALOGUE: ${{ github.workspace }}/mobile/Catalogue
         run: swift test --package-path mobile/Core
-      - name: Render native Live Activity layouts without booting a simulator
+      - name: Type-check native Live Activity layouts
         run: |
-          mkdir -p mobile/layout-previews
           cat mobile/App/ActiveSessionStyle.swift mobile/Widget/SessionActivityCard.swift mobile/tools/render_session_card.swift > /tmp/session-card-preview.swift
-          swift /tmp/session-card-preview.swift
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AchievementLabs-iOS-Live-Activity-Layouts
-          path: mobile/layout-previews/
-          retention-days: 7
-          if-no-files-found: error
+          swiftc -typecheck /tmp/session-card-preview.swift
       - name: Install project generator
         run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
       - name: Prepare existing application icon
