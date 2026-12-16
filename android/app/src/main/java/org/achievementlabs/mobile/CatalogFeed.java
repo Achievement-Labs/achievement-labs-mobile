@@ -6,10 +6,10 @@ import java.security.*;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.*;
 import java.util.regex.*;
-// Signed per-title event catalog (Achievement-Labs/achievement-labs-catalog, mobile/v2). The app ships no event data:
+// Signed per-title event catalog (Achievement-Labs/achievement-labs-catalog, mobile/v3). The app ships no event data:
 // it verifies index.json against the catalog key, then downloads one title's recipes when that title is opened.
 final class CatalogFeed {
- static final String ROOT="/achievement-labs-catalog/mobile/v2/",BASE="https://achievement-labs.github.io"+ROOT,INDEX=BASE+"index.json",SIGNATURE=INDEX+".sig";
+ static final String ROOT="/achievement-labs-catalog/mobile/v3/",BASE="https://achievement-labs.github.io"+ROOT,INDEX=BASE+"index.json",SIGNATURE=INDEX+".sig";
  // keys/catalog-signing-public.pem in the catalog repository (ECDSA P-256, SubjectPublicKeyInfo).
  static final String PUBLIC_KEY="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiIaqzqlQ/shFS/tYo29/IajITEX4btn8NSaCx3tCVYWy1fkvBGWWqYIGKg5uouLJ93m5mFNYg8Nk7QfDDUoYEw==";
  static String publicKey=PUBLIC_KEY; // replaced only by unit tests, which sign with an ephemeral key
@@ -29,7 +29,7 @@ final class CatalogFeed {
  static JSONObject index(byte[] data,byte[] signature,int minimumRevision)throws Exception{
   if(data.length>INDEX_LIMIT||signature.length>SIGNATURE_LIMIT)throw new Exception("Event catalog exceeds its size limit.");
   if(!verify(data,signature))throw new Exception("Event catalog signature is invalid. Existing event data retained.");
-  JSONObject j=new JSONObject(Core.text(data));if(j.getInt("schema")!=1)throw new Exception("Unsupported event catalog. Update the app.");
+  JSONObject j=new JSONObject(Core.text(data));if(j.getInt("schema")!=2)throw new Exception("Unsupported event catalog. Update the app.");
   int revision=j.getInt("revision");if(revision<minimumRevision)throw new Exception("Event catalog is older than the installed one. Existing event data retained.");
   JSONObject titles=j.getJSONObject("titles");if(titles.length()>MAX_TITLES)throw new Exception("Event catalog limit exceeded.");
   for(Iterator<String> it=titles.keys();it.hasNext();){String id=it.next();if(!id.matches("[0-9]{1,10}"))throw new Exception("Invalid event catalog title.");JSONObject e=titles.getJSONObject(id);
@@ -42,9 +42,11 @@ final class CatalogFeed {
  static JSONObject title(String id,JSONObject entry,byte[] data,long now)throws Exception{
   if(data.length!=entry.getInt("size")||!Core.hash(data).equals(entry.getString("sha256")))throw new Exception("Event data does not match the signed catalog.");
   JSONObject t=new JSONObject(Core.text(data));if(!id.equals(t.getString("titleId")))throw new Exception("Event data is for a different title.");
-  String template=t.getString("template");JSONObject recipes=t.getJSONObject("recipes").getJSONObject("recipes");
+  String template=t.getString("template");JSONObject recipeFile=t.getJSONObject("recipes"),recipes=recipeFile.getJSONObject("recipes"),repeats=recipeFile.optJSONObject("repeats");
+  if(recipeFile.has("repeats")&&repeats==null)throw new Exception("Invalid repeat mappings.");
   if(template.length()>1024*1024||recipes.length()<1||recipes.length()>10000)throw new Exception("Event data limit exceeded.");
-  for(Iterator<String> it=recipes.keys();it.hasNext();){String a=it.next();if(!a.matches("[0-9]{1,10}"))throw new Exception("Invalid achievement ID in event data.");Core.payloads(template,recipes.getJSONArray(a),id,"0",now);}
-  return new JSONObject().put("template",template).put("recipes",new JSONObject().put("recipes",recipes));
+  if(repeats!=null)for(Iterator<String> it=repeats.keys();it.hasNext();)if(!recipes.has(it.next()))throw new Exception("Unknown repeat mapping.");
+  for(Iterator<String> it=recipes.keys();it.hasNext();){String a=it.next();if(!a.matches("[0-9]{1,10}"))throw new Exception("Invalid achievement ID in event data.");Core.payloads(template,recipes.getJSONArray(a),repeats==null?null:repeats.optJSONArray(a),id,"0",now);}
+  return new JSONObject().put("template",template).put("recipes",recipeFile);
  }
 }

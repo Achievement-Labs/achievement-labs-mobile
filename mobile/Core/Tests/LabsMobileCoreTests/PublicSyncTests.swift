@@ -57,7 +57,7 @@ final class PublicSyncTests: XCTestCase {
             let sha = SHA256.hash(data:title).map { String(format:"%02x",$0) }.joined(), path = "titles/7.\(sha.prefix(12)).json"
             let titles: [String:Any] = ["7":["name":"Seven","classification":"Supported","count":1,"reason":NSNull(),"revision":3,"path":path,"sha256":sha,"size":title.count],
                                         "8":["name":"Eight","classification":"Testing","count":0,"reason":"Blocked on mobile."]]
-            let index = try JSON.data(["schema":1,"revision":revision,"generatedUtc":"2026-12-08T00:00:00Z","titles":titles])
+            let index = try JSON.data(["schema":2,"revision":revision,"generatedUtc":"2026-12-08T00:00:00Z","titles":titles])
             files = ["index.json":index,"index.json.sig":Data((try key.signature(for:index).rawRepresentation.base64EncodedString() + "\n").utf8),path:title]
         }
         func fetch(_ url: URL, _ limit: Int) throws -> Data {
@@ -70,6 +70,17 @@ final class PublicSyncTests: XCTestCase {
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
         for name in ["achievement-packs.json","achievement-hubs.json"] { try Data(#"{"schemaVersion":1,"titles":[]}"#.utf8).write(to:folder.appendingPathComponent(name)) }
         return folder
+    }
+    func testRepeatCountMeansTotalSends() throws {
+        let template = #"{"seq":REPLACESEQ,"data":{"baseData":{"titleId":"7","serviceConfigId":"00000000-0000-0000-0000-000000000001","id":REPLACEID}}}"#
+        let request = [[Replacement(target:"REPLACEID", value:"2")]]
+        let bodies = try Catalogue.build(template:template, requests:request, title:"7", xuid:"0",
+                                         date:Date(timeIntervalSince1970:100), repeats:[1323])
+        XCTAssertEqual(bodies.count, 1323)
+        let first = try JSON.object(Data(bodies[0].utf8)), last = try JSON.object(Data(bodies[1322].utf8))
+        XCTAssertEqual(JSON.string(first["seq"]), "100000")
+        XCTAssertEqual(JSON.string(last["seq"]), "101322")
+        XCTAssertThrowsError(try Catalogue.build(template:template, requests:request, title:"7", xuid:"0", repeats:[2001]))
     }
     func testSignedCatalogDownloadsTitlesOnDemandAndRejectsTampering() async throws {
         var catalog = SignedCatalog(); CatalogFeed.publicKey = catalog.key.publicKey.derRepresentation.base64EncodedString()

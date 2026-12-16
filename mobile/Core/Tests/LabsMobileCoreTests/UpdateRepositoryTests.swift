@@ -21,7 +21,7 @@ private final class UpdateRepositoryProtocol: URLProtocol {
         let data: Data
         if request.url?.absoluteString == "https://api.github.com/repos/Achievement-Labs/achievement-labs-mobile/releases?per_page=100" { data = Data("[]".utf8) }
         else {
-            XCTAssertEqual(request.url?.absoluteString,"https://achievement-labs.github.io/achievement-labs-catalog/mobile/v2/index.json")
+            XCTAssertEqual(request.url?.absoluteString,"https://achievement-labs.github.io/achievement-labs-catalog/mobile/v3/index.json")
             data = Data("{}".utf8)
         }
         client?.urlProtocol(self,didReceive:HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:nil,headerFields:nil)!,cacheStoragePolicy:.notAllowed)
