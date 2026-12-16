@@ -46,7 +46,7 @@ final class CatalogFeed {
   if(recipeFile.has("repeats")&&repeats==null)throw new Exception("Invalid repeat mappings.");
   if(template.length()>1024*1024||recipes.length()<1||recipes.length()>10000)throw new Exception("Event data limit exceeded.");
   if(repeats!=null)for(Iterator<String> it=repeats.keys();it.hasNext();)if(!recipes.has(it.next()))throw new Exception("Unknown repeat mapping.");
-  for(Iterator<String> it=recipes.keys();it.hasNext();){String a=it.next();if(!a.matches("[0-9]{1,10}"))throw new Exception("Invalid achievement ID in event data.");Core.payloads(template,recipes.getJSONArray(a),repeats==null?null:repeats.optJSONArray(a),id,"0",now);}
+  for(Iterator<String> it=recipes.keys();it.hasNext();){String a=it.next();if(!a.matches("[0-9]{1,10}"))throw new Exception("Invalid achievement ID in event data.");if(repeats!=null&&repeats.has(a)&&repeats.optJSONArray(a)==null)throw new Exception("Invalid repeat mappings.");Core.payloads(template,recipes.getJSONArray(a),repeats==null?null:repeats.optJSONArray(a),id,"0",now);}
   return new JSONObject().put("template",template).put("recipes",recipeFile);
  }
 }
