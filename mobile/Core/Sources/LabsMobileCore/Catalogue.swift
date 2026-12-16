@@ -4,7 +4,10 @@ public struct MappingStatus: Codable {
     public var count: Int; public var classification: String; public var reason: String?
 }
 public struct Replacement: Codable { public let target: String; public let value: String }
-public struct MobileRecipes: Codable { public let recipes: [String: [[Replacement]]] }
+public struct MobileRecipes: Codable {
+    public let recipes: [String: [[Replacement]]]
+    public var repeats: [String: [Int]]? = nil
+}
 public struct PackDocument: Codable {
     public let schemaVersion: Int; public let titles: [PackTitle]
 }
@@ -100,13 +103,21 @@ public final class Catalogue {
     public func payloads(title: String, achievement: String, xuid: String) throws -> [String] {
         let value = try value(title)
         guard let requests = value.recipes.recipes[achievement] else { throw LabsError.message("No verified mobile mapping for this achievement.") }
-        return try Self.build(template: value.template, requests: requests, title: title, xuid: xuid)
+        return try Self.build(template: value.template, requests: requests, title: title, xuid: xuid,
+                              repeats: value.recipes.repeats?[achievement])
     }
-    public static func build(template: String, requests: [[Replacement]], title: String, xuid: String, date: Date = Date()) throws -> [String] {
+    public static func build(template: String, requests: [[Replacement]], title: String, xuid: String,
+                             date: Date = Date(), repeats: [Int]? = nil) throws -> [String] {
         guard JSON.numeric(title), JSON.numeric(xuid), !requests.isEmpty, requests.count <= 1000 else { throw LabsError.message("Invalid mapping identity or request count.") }
+        let counts = repeats ?? Array(repeating: 1, count: requests.count)
+        guard counts.count == requests.count, counts.allSatisfy({ (1...2000).contains($0) }),
+              counts.reduce(0, +) <= 2000 else { throw LabsError.message("Invalid repeat count.") }
+        let expanded = zip(requests, counts).flatMap { pair in Array(repeating: pair.0, count: pair.1) }
         let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let stamp = formatter.string(from: date); let session = UUID().uuidString.lowercased()
-        return try requests.enumerated().map { n, operations in
+        var output: [String] = []
+        var outputBytes = 0
+        for (n, operations) in expanded.enumerated() {
             var body = template
             guard !operations.isEmpty else { throw LabsError.message("Empty mapping.") }
             for op in operations {
@@ -122,8 +133,12 @@ public final class Catalogue {
             let j = try JSON.object(Data(body.utf8)); let data = j["data"] as? [String: Any] ?? [:]; let base = data["baseData"] as? [String: Any] ?? [:]
             guard JSON.string(base["titleId"]) == title, UUID(uuidString: JSON.string(base["serviceConfigId"])) != nil else { throw LabsError.message("Event title or service identity does not match.") }
             // OneCollector consumes newline-delimited records. Match desktop framing.
-            return String(decoding: try JSON.data(j), as: UTF8.self)
+            let packet = String(decoding: try JSON.data(j), as: UTF8.self)
+            outputBytes += packet.utf8.count
+            guard outputBytes <= 64*1024*1024 else { throw LabsError.message("Event payload batch exceeds 64 MiB.") }
+            output.append(packet)
         }
+        return output
     }
     public func merge(_ feed: EventFeed, cache: URL) throws -> Int {
         guard feed.schemaVersion == 1, feed.archiveSHA256.range(of:#"^[a-f0-9]{64}$"#,options:.regularExpression) != nil,

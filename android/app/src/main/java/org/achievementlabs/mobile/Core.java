@@ -62,13 +62,20 @@ public final class Core {
   }
  }
  static List<String> payloads(String template,JSONArray requests,String title,String xuid,long now)throws Exception{
-  numeric(title);numeric(xuid);if(requests.length()<1||requests.length()>1000)throw new Exception("Invalid mapping.");List<String> result=new ArrayList<>();String stamp=Instant.ofEpochMilli(now).toString(),session=UUID.randomUUID().toString();
+  return payloads(template,requests,null,title,xuid,now);
+ }
+ static List<String> payloads(String template,JSONArray requests,JSONArray repeats,String title,String xuid,long now)throws Exception{
+  numeric(title);numeric(xuid);if(requests.length()<1||requests.length()>1000)throw new Exception("Invalid mapping.");List<String> result=new ArrayList<>();long outputBytes=0;String stamp=Instant.ofEpochMilli(now).toString(),session=UUID.randomUUID().toString();
+  if(repeats!=null&&repeats.length()!=requests.length())throw new Exception("Invalid repeat count.");
+  int sends=0;for(int n=0;n<requests.length();n++){Object raw=repeats==null?1:repeats.get(n);if(!(raw instanceof Integer||raw instanceof Long))throw new Exception("Invalid repeat count.");long value=((Number)raw).longValue();if(value<1||value>2000||sends>2000-value)throw new Exception("Invalid repeat count.");sends+=(int)value;}
   for(int n=0;n<requests.length();n++){
+   int count=repeats==null?1:repeats.getInt(n);
+   for(int repetition=0;repetition<count;repetition++){
    String body=template.startsWith("\ufeff")?template.substring(1):template;JSONArray ops=requests.getJSONArray(n);if(ops.length()<1||ops.length()>100)throw new Exception("Invalid mapping operations.");
-   for(int i=0;i<ops.length();i++){JSONObject op=ops.getJSONObject(i);String target=op.getString("target"),value=op.getString("value");if(target.isEmpty()||!body.contains(target)||value.length()>1024*1024)throw new Exception("Mapping does not match template.");int count=(body.length()-body.replace(target,"").length())/target.length();if((long)body.length()+(long)count*(value.length()-target.length())>2*1024*1024)throw new Exception("Payload expansion limit.");body=body.replace(target,value);}
-   body=body.replace("REPLACESEQ",Long.toString(now+n)).replace("REPLACETIME",stamp).replace("REPLACEXUID",xuid).replace("REPLACESESSIONGUID",session);
-   if(body.matches("(?s).*REPLACE[A-Z0-9_]+.*"))throw new Exception("Unresolved event placeholder.");JSONObject base=new JSONObject(body).getJSONObject("data").getJSONObject("baseData");if(!base.optString("titleId").equals(title))throw new Exception("Wrong title in mapping.");uuid(base.getString("serviceConfigId"));result.add(new JSONObject(body).toString());
-  }return result;
+   for(int i=0;i<ops.length();i++){JSONObject op=ops.getJSONObject(i);String target=op.getString("target"),value=op.getString("value");if(target.isEmpty()||!body.contains(target)||value.length()>1024*1024)throw new Exception("Mapping does not match template.");int occurrences=(body.length()-body.replace(target,"").length())/target.length();if((long)body.length()+(long)occurrences*(value.length()-target.length())>2*1024*1024)throw new Exception("Payload expansion limit.");body=body.replace(target,value);}
+   body=body.replace("REPLACESEQ",Long.toString(now+result.size())).replace("REPLACETIME",stamp).replace("REPLACEXUID",xuid).replace("REPLACESESSIONGUID",session);
+   if(body.matches("(?s).*REPLACE[A-Z0-9_]+.*"))throw new Exception("Unresolved event placeholder.");JSONObject base=new JSONObject(body).getJSONObject("data").getJSONObject("baseData");if(!base.optString("titleId").equals(title))throw new Exception("Wrong title in mapping.");uuid(base.getString("serviceConfigId"));String packet=new JSONObject(body).toString();outputBytes+=Core.utf(packet).length;if(outputBytes>64L*1024*1024)throw new Exception("Event payload batch exceeds 64 MiB.");result.add(packet);
+  }}return result;
  }
  static void collectorAck(String body)throws Exception{if(body.isEmpty())return;JSONObject j=new JSONObject(body);Object fail=j.opt("TokenCrackingFailure");if((fail!=null&&fail!=JSONObject.NULL&&!Boolean.FALSE.equals(fail))||j.optInt("rej",0)>0||(j.has("acc")&&j.optInt("acc",0)==0))throw new Exception("Collector rejected the event; refresh your event token.");JSONObject efi=j.optJSONObject("efi");if(efi!=null)for(Iterator<String> it=efi.keys();it.hasNext();){Object v=efi.get(it.next());if("all".equals(v)||(v instanceof JSONArray&&((JSONArray)v).length()>0))throw new Exception("Collector rejected the event.");}}
  static boolean newer(String a,String b){try{String[] x=a.split("\\."),y=b.split("\\.");if(x.length!=3||y.length!=3)return false;for(int i=0;i<3;i++){int v=Integer.parseInt(x[i]),w=Integer.parseInt(y[i]);if(v!=w)return v>w;}return false;}catch(Exception e){return false;}}

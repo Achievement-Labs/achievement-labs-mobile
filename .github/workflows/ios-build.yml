@@ -38,7 +38,7 @@ jobs:
       - name: Stage packs, hubs and totals (no event data) and the published catalog sample
         run: |
           python3 mobile/tools/prepare_catalogue.py
-          python3 mobile/tools/fetch_catalog_sample.py "$RUNNER_TEMP/catalog-v2"
+          python3 mobile/tools/fetch_catalog_sample.py "$RUNNER_TEMP/catalog-v3"
           python3 mobile/tools/prepare_360.py
           node mobile/Shared360/core-checks.cjs
           node mobile/Shared360/ui-checks.cjs

@@ -21,10 +21,10 @@ public struct CatalogIndex: Codable {
 }
 struct CatalogTitleFile: Codable { let titleId: String; let template: String; let recipes: MobileRecipes }
 
-/// Signed per-title event catalog (Achievement-Labs/achievement-labs-catalog, mobile/v2). The app ships no event
+/// Signed per-title event catalog (Achievement-Labs/achievement-labs-catalog, mobile/v3). The app ships no event
 /// data: it verifies index.json against the catalog key, then downloads one title's recipes when that title is opened.
 public enum CatalogFeed {
-    public static let root = "/achievement-labs-catalog/mobile/v2/"
+    public static let root = "/achievement-labs-catalog/mobile/v3/"
     public static let base = "https://achievement-labs.github.io" + root
     public static let index = URL(string: base + "index.json")!
     public static let signature = URL(string: base + "index.json.sig")!
@@ -53,7 +53,7 @@ public enum CatalogFeed {
         guard data.count <= indexLimit, signature.count <= signatureLimit else { throw LabsError.message("Event catalog exceeds its size limit.") }
         guard verify(data,signature:signature) else { throw LabsError.message("Event catalog signature is invalid. Existing event data retained.") }
         let index = try JSONDecoder().decode(CatalogIndex.self,from:data)
-        guard index.schema == 1 else { throw LabsError.message("Unsupported event catalog. Update the app.") }
+        guard index.schema == 2 else { throw LabsError.message("Unsupported event catalog. Update the app.") }
         guard index.revision >= minimumRevision else { throw LabsError.message("Event catalog is older than the installed one. Existing event data retained.") }
         guard index.titles.count <= maxTitles else { throw LabsError.message("Event catalog limit exceeded.") }
         for (id, entry) in index.titles {
@@ -74,9 +74,13 @@ public enum CatalogFeed {
         let file = try JSONDecoder().decode(CatalogTitleFile.self,from:data)
         guard file.titleId == id else { throw LabsError.message("Event data is for a different title.") }
         guard file.template.utf8.count <= 1024*1024, !file.recipes.recipes.isEmpty, file.recipes.recipes.count <= 10000 else { throw LabsError.message("Event data limit exceeded.") }
+        if let repeats = file.recipes.repeats {
+            guard repeats.keys.allSatisfy({ file.recipes.recipes[$0] != nil }) else { throw LabsError.message("Unknown repeat mapping.") }
+        }
         for (achievement, requests) in file.recipes.recipes {
             guard JSON.numeric(achievement), achievement.count <= 10 else { throw LabsError.message("Invalid achievement ID in event data.") }
-            _ = try Catalogue.build(template:file.template,requests:requests,title:id,xuid:"0")
+            _ = try Catalogue.build(template:file.template,requests:requests,title:id,xuid:"0",
+                                    repeats:file.recipes.repeats?[achievement])
         }
         return SyncedTitle(template:file.template,recipes:file.recipes)
     }

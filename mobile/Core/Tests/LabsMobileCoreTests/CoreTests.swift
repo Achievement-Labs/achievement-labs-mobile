@@ -51,10 +51,10 @@ final class CoreTests: XCTestCase {
         let modern = try Achievement(["id":"7","name":"Test","progression":["requirements":[["id":"00000000-0000-0000-0000-000000000001"]]]])
         XCTAssertTrue(modern.eventBased)
     }
-    /// CI downloads the published signed index and a sample of title files (LABS_CATALOG_V2) and the bundled packs,
+    /// CI downloads the published signed index and a sample of title files (LABS_CATALOG_V3) and the bundled packs,
     /// hubs and totals (LABS_CATALOGUE). Every check runs against the real release key.
     func testPublishedCatalog() async throws {
-        guard let packs = ProcessInfo.processInfo.environment["LABS_CATALOGUE"], let published = ProcessInfo.processInfo.environment["LABS_CATALOG_V2"] else { throw XCTSkip("Set LABS_CATALOGUE and LABS_CATALOG_V2 for published catalog checks.") }
+        guard let packs = ProcessInfo.processInfo.environment["LABS_CATALOGUE"], let published = ProcessInfo.processInfo.environment["LABS_CATALOG_V3"] else { throw XCTSkip("Set LABS_CATALOGUE and LABS_CATALOG_V3 for published catalog checks.") }
         let v2 = URL(fileURLWithPath:published)
         let storage = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString); defer { try? FileManager.default.removeItem(at:storage) }
         let c = try Catalogue(folder:URL(fileURLWithPath:packs),storage:storage)

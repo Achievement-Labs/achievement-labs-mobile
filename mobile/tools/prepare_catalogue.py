@@ -1,7 +1,7 @@
 """Stage the app's bundled catalogue resources: achievement packs, hubs and totals only.
 
 From Android 0.8.0 / iOS 0.14.0 the apps ship no event data. Event templates and recipes come only
-from the signed per-title catalog (Achievement-Labs/achievement-labs-catalog, mobile/v2), which the
+from the signed per-title catalog (Achievement-Labs/achievement-labs-catalog, mobile/v3), which the
 apps verify and download on demand. This script refuses to stage anything else, so event data
 cannot slip back into an app bundle.
 """
@@ -26,7 +26,7 @@ def prepare():
     staged = sorted(p.name for p in OUTPUT.iterdir())
     assert staged == sorted(FILES), f'unexpected catalogue resources: {staged}'
     size = sum((OUTPUT / name).stat().st_size for name in FILES)
-    print(json.dumps({'resources': staged, 'bytes': size, 'eventData': 'signed catalog (mobile/v2), downloaded on demand'}, indent=2))
+    print(json.dumps({'resources': staged, 'bytes': size, 'eventData': 'signed catalog (mobile/v3), downloaded on demand'}, indent=2))
 
 
 if __name__ == '__main__':
