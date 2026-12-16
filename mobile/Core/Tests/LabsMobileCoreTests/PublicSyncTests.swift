@@ -73,8 +73,9 @@ final class PublicSyncTests: XCTestCase {
     }
     func testRepeatCountMeansTotalSends() throws {
         let template = #"{"seq":REPLACESEQ,"data":{"baseData":{"titleId":"7","serviceConfigId":"00000000-0000-0000-0000-000000000001","id":REPLACEID}}}"#
-        let encoded = try JSON.data(["recipes":["1":[[["target":"REPLACEID","value":"2"]]]],
-                                     "repeats":["1":[1323]]])
+        let recipeObject: [String: Any] = ["recipes":["1":[[["target":"REPLACEID","value":"2"]]]],
+                                           "repeats":["1":[1323]]]
+        let encoded = try JSON.data(recipeObject)
         let decoded = try JSONDecoder().decode(MobileRecipes.self, from:encoded)
         let request = try XCTUnwrap(decoded.recipes["1"])
         let bodies = try Catalogue.build(template:template, requests:request, title:"7", xuid:"0",
