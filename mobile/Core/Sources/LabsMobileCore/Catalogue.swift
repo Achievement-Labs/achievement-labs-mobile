@@ -112,7 +112,7 @@ public final class Catalogue {
         let counts = repeats ?? Array(repeating: 1, count: requests.count)
         guard counts.count == requests.count, counts.allSatisfy({ (1...2000).contains($0) }),
               counts.reduce(0, +) <= 2000 else { throw LabsError.message("Invalid repeat count.") }
-        let expanded = zip(requests, counts).flatMap { request, count in Array(repeating: request, count: count) }
+        let expanded = zip(requests, counts).flatMap { pair in Array(repeating: pair.0, count: pair.1) }
         let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let stamp = formatter.string(from: date); let session = UUID().uuidString.lowercased()
         var output: [String] = []
