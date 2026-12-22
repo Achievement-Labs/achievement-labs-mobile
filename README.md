@@ -4,7 +4,7 @@
 
 <h1 align="center">Achievement Labs Mobile</h1>
 
-<p align="center">Free, open-source achievement, progress, and profile tools for Android, iPhone, and iPad.</p>
+<p align="center">Free, source-available achievement, progress, and profile tools for Android, iPhone, and iPad.</p>
 
 <p align="center">
   <a href="android/README.md"><img src="https://img.shields.io/badge/Android-Beta-83e6ad?style=flat-square" alt="Android beta guide"></a>
@@ -80,3 +80,7 @@ App update checks target this repository. Event data comes from the official pub
 ## Credits
 
 See the [project history and migration notes](docs/repository-split.md) for source provenance and contributor history. Existing attribution and licensing of contributed source are retained.
+
+## License
+
+Achievement Labs is source-available, not open source. You may read the code, build it for your own personal use and send contributions, but you may not redistribute, rebrand or publish builds of it. See [LICENSE](LICENSE). Third-party components keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Official builds come only from the Achievement Labs GitHub organization and website.
