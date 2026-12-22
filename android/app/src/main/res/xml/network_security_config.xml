@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Windows event collector chains to Microsoft Root Certificate Authority 2011, which Android does not ship.
+     Trust that one root (same certificate and SHA-256 as iOS CollectorTrust) for the collector host only. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">v20.events.data.microsoft.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/microsoft_root_ca_2011" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
