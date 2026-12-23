@@ -14,7 +14,7 @@ public class CatalogueTests {
  void publish(int revision,byte[] title)throws Exception{String sha=Core.hash(title),path="titles/7."+sha.substring(0,12)+".json";
   JSONObject titles=new JSONObject().put("7",new JSONObject().put("name","Seven").put("classification","Supported").put("count",1).put("reason",JSONObject.NULL).put("revision",3).put("path",path).put("sha256",sha).put("size",title.length))
    .put("8",new JSONObject().put("name","Eight").put("classification","Testing").put("count",0).put("reason","Blocked on mobile."));
-  byte[] index=Core.utf(new JSONObject().put("schema",1).put("revision",revision).put("generatedUtc","2026-12-08T00:00:00Z").put("titles",titles).toString());
+  byte[] index=Core.utf(new JSONObject().put("schema",2).put("revision",revision).put("generatedUtc","2026-12-08T00:00:00Z").put("titles",titles).toString());
   served.put(CatalogFeed.INDEX,index);served.put(CatalogFeed.SIGNATURE,sign(index));served.put(CatalogFeed.BASE+path,title);}
  Catalogue catalogue(){return new Catalogue(folder,(url,limit)->{fetched.add(url);byte[] b=served.get(url);if(b==null)throw new Exception("offline");if(b.length>limit)throw new Exception("too large");return b;});}
 
