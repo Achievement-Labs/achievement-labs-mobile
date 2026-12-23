@@ -12,7 +12,7 @@ final class MobileEventTokenTests: XCTestCase {
         ["Token":token,"NotAfter":expiry,"DisplayClaims":["xui":[["uhs":hash,"xid":xuid]]]]
     }
     func testIssuanceRefusalAndIdentityGuardsWithoutEventSubmission() async throws {
-        for scenario in ["success","fallback","profile-mismatch","hash-mismatch","xuid-mismatch","expired","missing-expiry","refused"] {
+        for scenario in ["success","null-xid","empty-xid","profile-mismatch","hash-mismatch","missing-hash","xuid-mismatch","expired","missing-expiry","refused"] {
             let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [LoginProtocol.self]
             let session = URLSession(configuration:config); defer { session.invalidateAndCancel(); LoginProtocol.handler = nil; LoginProtocol.responseCode = 200 }
             var before = Account(authorization:"XBL3.0 x=123;old",xuid:"42",gamertag:"Synthetic",eventToken:"x:XBL3.0 x=123;old-event")
@@ -34,37 +34,42 @@ final class MobileEventTokenTests: XCTestCase {
                     XCTAssertNotNil(request.value(forHTTPHeaderField:"Signature"))
                     return try JSON.data(["Token":"device"])
                 }
-                if url.host == "xsts.auth.xboxlive.com" {
-                    XCTAssertEqual(scenario,"fallback")
-                    XCTAssertEqual(object["RelyingParty"] as? String,"http://events.xboxlive.com")
-                    return try JSON.data(self.grant("issued-event"))
+                if url.host == "user.auth.xboxlive.com" {
+                    XCTAssertNil(request.value(forHTTPHeaderField:"Signature"))
+                    let properties = object["Properties"] as? [String:Any]
+                    XCTAssertEqual(properties?["AuthMethod"] as? String,"RPS"); XCTAssertEqual(properties?["RpsTicket"] as? String,"t=private-access")
+                    return try JSON.data(["Token":"user"])
                 }
-                XCTAssertEqual(url.host,"sisu.xboxlive.com")
-                XCTAssertNotNil(request.value(forHTTPHeaderField:"Signature"))
-                XCTAssertEqual(object["AppId"] as? String,LoginProfile.ios.clientID)
-                XCTAssertEqual(object["DeviceToken"] as? String,"device")
+                XCTAssertEqual(url.host,"xsts.auth.xboxlive.com")
+                XCTAssertNil(request.value(forHTTPHeaderField:"Signature"))
+                let properties = object["Properties"] as? [String:Any]
+                XCTAssertEqual(properties?["DeviceToken"] as? String,"device"); XCTAssertEqual(properties?["UserTokens"] as? [String],["user"]); XCTAssertEqual(properties?["SandboxId"] as? String,"RETAIL")
                 if object["RelyingParty"] as? String == "http://events.xboxlive.com" {
                     requestedEvents = true
                     if scenario == "refused" { LoginProtocol.responseCode = 403; return Data("private-access must-not-leak".utf8) }
-                    if scenario == "fallback" { return try JSON.data(["UserToken":self.grant("user")]) }
-                    var response = self.grant("issued-event",hash:scenario == "hash-mismatch" ? "999":"123",xuid:scenario == "xuid-mismatch" ? "43":"42",expiry:scenario == "expired" ? "2000-01-01T00:00:00Z":"2099-01-01T00:00:00Z")
+                    var response = self.grant("issued-event",hash:scenario == "hash-mismatch" ? "999":scenario == "missing-hash" ? "":"123",xuid:scenario == "xuid-mismatch" ? "43":"42",expiry:scenario == "expired" ? "2000-01-01T00:00:00Z":"2099-01-01T00:00:00Z")
                     if scenario == "missing-expiry" { response.removeValue(forKey:"NotAfter") }
-                    return try JSON.data(["AuthorizationToken":response])
+                    if scenario == "null-xid" || scenario == "empty-xid" { response["DisplayClaims"] = ["xui":[["uhs":"123","xid":scenario == "null-xid" ? NSNull() as Any : "" as Any]]] }
+                    return try JSON.data(response)
                 }
-                return try JSON.data(["AuthorizationToken":self.grant("identity")])
+                XCTAssertEqual(object["RelyingParty"] as? String,"http://xboxlive.com")
+                return try JSON.data(self.grant("identity"))
             }
             do {
                 let result = try await BrowserLogin(session:session,profile:.ios).acquireEventToken(before) { account in
                     XCTAssertEqual(account.refreshToken,"next-refresh"); XCTAssertEqual(account.eventToken,before.eventToken); rotated = true
                 }
-                XCTAssertTrue(["success","fallback"].contains(scenario)); XCTAssertEqual(result.eventToken,"x:XBL3.0 x=123;issued-event"); XCTAssertEqual(result.refreshToken,"next-refresh")
+                XCTAssertTrue(["success","null-xid","empty-xid"].contains(scenario)); XCTAssertEqual(result.eventToken,"x:XBL3.0 x=123;issued-event"); XCTAssertEqual(result.refreshToken,"next-refresh")
             } catch {
-                XCTAssertFalse(["success","fallback"].contains(scenario)); XCTAssertFalse(error.localizedDescription.contains("private-access"))
+                XCTAssertFalse(["success","null-xid","empty-xid"].contains(scenario)); XCTAssertFalse(error.localizedDescription.contains("private-access")); XCTAssertFalse(error.localizedDescription.contains("999"))
+                if scenario == "hash-mismatch" { XCTAssertTrue(error.localizedDescription.contains("user hash is different")) }
+                if scenario == "missing-hash" { XCTAssertTrue(error.localizedDescription.contains("user hash is missing")) }
+                if scenario == "xuid-mismatch" { XCTAssertTrue(error.localizedDescription.contains("profile ID is different")) }
                 if scenario == "refused" { XCTAssertTrue(error.localizedDescription.contains("HTTP 403")) }
             }
             XCTAssertTrue(rotated); XCTAssertEqual(before.eventToken,"x:XBL3.0 x=123;old-event")
             if scenario == "profile-mismatch" { XCTAssertFalse(requestedEvents) }
-            XCTAssertFalse(endpoints.contains { $0.contains("v20.events") || $0.contains("achievements.xboxlive") || $0.contains("presence-heartbeat") })
+            XCTAssertFalse(endpoints.contains { $0.contains("sisu.xboxlive") || $0.contains("v20.events") || $0.contains("achievements.xboxlive") || $0.contains("presence-heartbeat") })
         }
     }
     func testImportedSessionCannotStartProbe() async throws {

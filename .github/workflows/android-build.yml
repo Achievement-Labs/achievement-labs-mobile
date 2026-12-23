@@ -51,6 +51,10 @@ jobs:
           node android/ui-checks.cjs
           gradle -p android testDebugUnitTest assembleDebug lintDebug --stacktrace
           unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -q 'assets/catalogue/Events/' && { echo 'Event data must not be bundled in the APK.' >&2; exit 1; } || true
+          unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -q 'res/raw/microsoft_root_ca_2011.der' || { echo 'The event collector trust anchor is missing from the APK.' >&2; exit 1; }
+          echo "847df6a78497943f27fc72eb93f9a637320a02b561d0a91b09e87a7807ed7c61  android/app/src/main/res/raw/microsoft_root_ca_2011.der" | sha256sum -c -
+          grep -q 'android:networkSecurityConfig="@xml/network_security_config"' android/app/src/main/AndroidManifest.xml || { echo 'The network security config is not applied.' >&2; exit 1; }
+          grep -q '<domain includeSubdomains="false">v20.events.data.microsoft.com</domain>' android/app/src/main/res/xml/network_security_config.xml || { echo 'The collector trust anchor must stay scoped to the collector host.' >&2; exit 1; }
       - name: Read the app version
         id: version
         run: echo "name=$(sed -n "s/.*versionName '\([0-9.]*\)'.*/\1/p" android/app/build.gradle)" >> "$GITHUB_OUTPUT"
