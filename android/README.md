@@ -1,4 +1,4 @@
-# Achievement Labs Android 0.8.0
+# Achievement Labs Android 0.8.1
 
 > On-device event-token issuance: see [behavior and test notes](../docs/mobile-event-token-test.md). Successful token issuance and acceptance by the event collector are separate checks.
 

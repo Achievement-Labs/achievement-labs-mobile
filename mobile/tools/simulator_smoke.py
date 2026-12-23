@@ -61,6 +61,7 @@ marker=container/'Documents'/'Collector-self-test.json'
 for _ in range(30):
     if marker.exists(): break
     time.sleep(1)
+assert marker.exists(), 'Collector self-test wrote no result within 30 seconds'
 result=json.loads(marker.read_text())
 print('Actual iOS app collector TLS check: '+str(result),flush=True)
 assert result['scopedATS'] and result['passed'], 'Actual iOS app collector TLS failed'
@@ -69,9 +70,10 @@ subprocess.run(['xcrun','simctl','terminate',device,'org.achievementlabs.mobile'
 output=run('xcrun','simctl','launch',device,'org.achievementlabs.mobile','--audio-self-test')
 container=Path(run('xcrun','simctl','get_app_container',device,'org.achievementlabs.mobile','data').strip())
 marker=container/'Documents'/'Audio-self-test.json'
-for _ in range(15):
+for _ in range(30):  # same allowance as the collector check: Intel CI simulators can be slow
     if marker.exists(): break
     time.sleep(1)
+assert marker.exists(), 'Audio self-test wrote no result within 30 seconds'
 result=json.loads(marker.read_text())
 print('Offline audio start/stop check: '+str(result),flush=True)
 assert result.get('playing') and result.get('stopped') and result['audioManifest'] and result['liveManifest'], 'Audio/session manifest check failed'
