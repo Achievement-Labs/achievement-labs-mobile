@@ -8,6 +8,8 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -25,7 +27,8 @@ public final class ConfirmationDialogsTest {
   assertTrue(activity.engine.preview);
   getInstrumentation().runOnMainSync(()->{try{activity.engine.fixture();}catch(Exception e){throw new RuntimeException(e);}});
   AccessibilityServiceInfo info=getInstrumentation().getUiAutomation().getServiceInfo();
-  info.flags|=AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+  // Interactive windows let answer() find the dialog even while focus is still on the activity.
+  info.flags|=AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
   getInstrumentation().getUiAutomation().setServiceInfo(info);
   waitFor("typeof state!=='undefined' && !!state.account && !busy");
  }
@@ -45,13 +48,15 @@ public final class ConfirmationDialogsTest {
  }
  private void answer(boolean accept)throws Exception{
   String id=accept?"android:id/button1":"android:id/button2";
-  long until=System.currentTimeMillis()+10000;
+  // Slow CI emulators can show the dialog before it takes focus, so search every window, not just the active one.
+  long until=System.currentTimeMillis()+20000;
   while(System.currentTimeMillis()<until){
-   AccessibilityNodeInfo root=getInstrumentation().getUiAutomation().getRootInActiveWindow();
-   if(root!=null){List<AccessibilityNodeInfo> buttons=root.findAccessibilityNodeInfosByViewId(id);
-    for(AccessibilityNodeInfo button:buttons)if(button.isVisibleToUser()){
-     assertTrue("Could not answer confirmation",button.performAction(AccessibilityNodeInfo.ACTION_CLICK));return;
-    }
+   List<AccessibilityNodeInfo> roots=new ArrayList<>();
+   for(AccessibilityWindowInfo window:getInstrumentation().getUiAutomation().getWindows()){AccessibilityNodeInfo r=window.getRoot();if(r!=null)roots.add(r);}
+   AccessibilityNodeInfo active=getInstrumentation().getUiAutomation().getRootInActiveWindow();
+   if(active!=null)roots.add(active);
+   for(AccessibilityNodeInfo root:roots)for(AccessibilityNodeInfo button:root.findAccessibilityNodeInfosByViewId(id))if(button.isVisibleToUser()){
+    assertTrue("Could not answer confirmation",button.performAction(AccessibilityNodeInfo.ACTION_CLICK));return;
    }
    Thread.sleep(100);
   }
