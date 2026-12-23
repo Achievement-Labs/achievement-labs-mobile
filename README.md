@@ -48,7 +48,13 @@ Bring Achievement Labs to your phone. Browse games and achievement progress, pre
 | **Android** | Standalone beta; build instructions and CI checks | [Android build and usage](android/README.md) |
 | **iPhone / iPad** | Standalone beta; iOS/iPadOS 17+; device builds require signing | [iOS build and usage](mobile/README.md) |
 
-**This repository has no published installer releases yet.** Check the platform guides and [build workflows](https://github.com/Achievement-Labs/achievement-labs-mobile/actions) for development builds. An unsigned IPA needs your own signing/sideloading setup; an App Store or TestFlight release is not currently offered. Existing installed mobile versions keep their previous update endpoint until a migration release is provided.
+### Install and update
+
+Download official builds only from the [GitHub releases page](https://github.com/Achievement-Labs/achievement-labs-mobile/releases) or the [official Discord server](https://discord.gg/EY6AJpNfVu). An App Store or TestFlight release isn't offered.
+
+- **Android:** install the signed `AchievementLabs-Android-<version>.apk`. The app checks for new releases, downloads them, checks each download against its published SHA-256 and confirms it is signed with the same key as the installed app, then opens Android's installer for you to confirm.
+- **iPhone / iPad (AltStore or SideStore):** add the source `https://achievement-labs.github.io/achievement-labs-mobile/altstore.json` in AltStore or SideStore, then install Achievement Labs from it. New releases then show up as updates in AltStore or SideStore. The app includes a Live Activity widget extension, which uses one extra app ID on a free Apple account.
+- **iPhone / iPad (other signing):** download the unsigned `AchievementLabs-iOS-<version>-UNSIGNED.ipa` and sign it your usual way, keeping the Live Activity extension. The app tells you when a newer release is available.
 
 Editing achievement data can carry account risk on a live service. Use test accounts and keep profile backups. Request acceptance is separate from verified Xbox progress; console acceptance and synchronization of exported profiles still require device validation. See [Xbox 360 details](docs/mobile-xbox360.md) and each platform guide for current limits.
 
