@@ -83,10 +83,12 @@ See the [project history and migration notes](docs/repository-split.md) for sour
 
 ## Disclaimer
 
-Achievement Labs is an independent project. It is not affiliated with, endorsed by or connected to any other app or project, including forks, copies or rebranded versions of Achievement Labs, other achievement unlockers, or Microsoft, Xbox or any game publisher. Apps distributed under another name, or outside the official Achievement Labs GitHub organization and website, are not Achievement Labs and are not supported by it.
+Achievement Labs is an independent project. It is not affiliated with, endorsed by or connected to Gamerscore Labs, XAU Mobile, or any other app or project, including forks, copies or rebranded versions of Achievement Labs, other achievement unlockers, or Microsoft, Xbox or any game publisher.
+
+**If you did not get this app from the GitHub releases page or the official Discord server, then you may have a compromised application.** Official builds are published only on the [Achievement Labs mobile releases page](https://github.com/Achievement-Labs/achievement-labs-mobile/releases) and in the [official Achievement Labs Discord server](https://discord.gg/EY6AJpNfVu). Apps distributed under another name or from any other source are not Achievement Labs and are not supported by it.
 
 Xbox and related marks belong to Microsoft Corporation. Game names, artwork and achievement data belong to their respective owners.
 
 ## License
 
-Achievement Labs is source-available, not open source. You may read the code, build it for your own personal use and send contributions, but you may not redistribute, rebrand or publish builds of it. See [LICENSE](LICENSE). Third-party components keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Official builds come only from the Achievement Labs GitHub organization and website.
+Achievement Labs is source-available, not open source. You may read the code, build it for your own personal use and send contributions, but you may not redistribute, rebrand or publish builds of it. See [LICENSE](LICENSE). Third-party components keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Official builds come only from the GitHub releases page and the official Discord server.
